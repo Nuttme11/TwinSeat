@@ -12,7 +12,7 @@ publish/
 *.log
 config.local.json
 dwm-backup.json
-updates/
+/updates/
 
 # OS files
 Thumbs.db

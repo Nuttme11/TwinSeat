@@ -809,14 +809,14 @@
         pinBtn.style.borderColor = "var(--ts-lime)";
         pinBtn.style.color = "var(--ts-lime)";
         pinNetBtn.textContent = "WEB-UI PIN [LIVE]";
-        webUiText.textContent = `https://localhost:${s.webUiPort} [ONLINE]`;
+        webUiText.textContent = `https://127.0.0.1:${s.webUiPort} [ONLINE]`;
         webUiText.style.color = "var(--ts-lime)";
       } else {
         pinBtn.textContent = "PIN UI [OFFLINE]";
         pinBtn.style.borderColor = "";
         pinBtn.style.color = "";
         pinNetBtn.textContent = "WEB-UI PIN [OFF]";
-        webUiText.textContent = `https://localhost:${s.webUiPort} [WAITING — ЗАПУСТИ SEAT_2]`;
+        webUiText.textContent = `https://127.0.0.1:${s.webUiPort} [WAITING — ЗАПУСТИ SEAT_2]`;
         webUiText.style.color = "#ffd166";
       }
       document.getElementById("netTcpRow").textContent = `${s.httpsPort}, ${s.activeBasePort}, ${s.webUiPort}, ${s.rtspPort}`;

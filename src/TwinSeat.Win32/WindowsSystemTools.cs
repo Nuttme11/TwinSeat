@@ -187,13 +187,17 @@ public static class WindowsSystemTools
         }
     }
 
-    public static void OpenUrl(string url)
+    public static Result OpenUrl(string url)
     {
         try
         {
             Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+            return Result.Success();
         }
-        catch { }
+        catch (Exception ex)
+        {
+            return Result.Failure($"Не удалось открыть {url}: {ex.Message}", "OPEN_URL_FAILED");
+        }
     }
 
     public static void OpenFolder(string path)

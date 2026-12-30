@@ -184,9 +184,22 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
 
             _trayIcon.DoubleClick += (_, _) => ShowFromTray();
 
-            // Start pipe & background port check off UI thread
-            _ = Task.Run(() =>
+            // Start pipe & background port check off UI thread — NEVER shift port away from a live Seat 2 instance!
+            _ = Task.Run(async () =>
             {
+                var livePort = await DetectLiveSeat2BasePortAsync();
+                if (livePort.HasValue)
+                {
+                    _activePorts = new StreamingPortBlock(livePort.Value);
+                    if (_config.BasePort != livePort.Value)
+                    {
+                        _config = _config with { BasePort = livePort.Value };
+                        await _configStore.SaveAsync(_config);
+                    }
+                    _logger.Info($"Detected live Seat 2 Web UI on port {_activePorts.WebUiPort} — keeping BasePort {_activePorts.HttpPort}.");
+                    return;
+                }
+
                 var portResult = _portAllocator.Allocate(_config.BasePort);
                 if (portResult.IsSuccess)
                     _activePorts = portResult.Value!;
@@ -405,7 +418,12 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
 
                 case "openPrimaryApolloUi":
                     if (_cachedPrimaryHostPort.HasValue)
-                        WindowsSystemTools.OpenUrl($"https://localhost:{_cachedPrimaryHostPort.Value + 1}");
+                    {
+                        var primaryWebPort = _cachedPrimaryHostPort.Value + 1;
+                        var primaryHost = await FindReachableLocalWebUiHostAsync(primaryWebPort, 500) ?? "127.0.0.1";
+                        var openRes = WindowsSystemTools.OpenUrl($"https://{primaryHost}:{primaryWebPort}");
+                        if (!openRes.IsSuccess) await SendToastAsync(openRes.ErrorMessage!);
+                    }
                     else
                         await SendToastAsync("PRIMARY APOLLO UI NOT DETECTED");
                     break;
@@ -761,25 +779,48 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
     private async Task OpenSunshineWebUiAsync()
     {
         var port = _activePorts.WebUiPort;
-        var reachable = await ProbeLocalWebUiAsync(port, 800);
-        if (!reachable)
+        var host = await FindReachableLocalWebUiHostAsync(port, 800);
+
+        // Self-heal if Seat 2 is actually alive on config.BasePort or sunshine.conf's port
+        if (host is null)
+        {
+            var liveBase = await DetectLiveSeat2BasePortAsync();
+            if (liveBase.HasValue)
+            {
+                _activePorts = new StreamingPortBlock(liveBase.Value);
+                port = _activePorts.WebUiPort;
+                if (_config.BasePort != liveBase.Value)
+                {
+                    _config = _config with { BasePort = liveBase.Value };
+                    await _configStore.SaveAsync(_config);
+                }
+                host = await FindReachableLocalWebUiHostAsync(port, 500) ?? "127.0.0.1";
+                _logger.Info($"PIN UI self-healed to live Seat 2 port {port} ({host}).");
+            }
+        }
+
+        if (host is null)
         {
             _logger.Warn($"PIN UI port {port} is not listening yet. Checking Seat 2 backend...");
             await SendToastAsync($"ПОРТ :{port} ЕЩЁ НЕ ОТВЕЧАЕТ — ПРОВЕРЯЮ БЭКЕНД...");
             for (var i = 0; i < 3; i++)
             {
                 await Task.Delay(700);
-                if (await ProbeLocalWebUiAsync(port, 700))
-                {
-                    reachable = true;
-                    break;
-                }
+                host = await FindReachableLocalWebUiHostAsync(port, 700);
+                if (host is not null) break;
             }
         }
 
-        if (reachable)
+        if (host is not null)
         {
-            WindowsSystemTools.OpenUrl($"https://localhost:{port}");
+            var url = $"https://{host}:{port}";
+            _logger.Info($"Opening PIN UI: {url}");
+            var openRes = WindowsSystemTools.OpenUrl(url);
+            if (!openRes.IsSuccess)
+            {
+                SetError(openRes.ErrorMessage);
+                await SendToastAsync(openRes.ErrorMessage!);
+            }
             return;
         }
 
@@ -795,9 +836,54 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
         _ = PushStatusAsync();
     }
 
+    private async Task<int?> DetectLiveSeat2BasePortAsync()
+    {
+        var candidates = new HashSet<int> { _activePorts.HttpPort, _config.BasePort };
+        var confPort = ReadBasePortFromSunshineConf(SunshineHostManager.ResolveSunshineDir(_config));
+        if (confPort.HasValue) candidates.Add(confPort.Value);
+
+        foreach (var basePort in candidates)
+        {
+            if (basePort is < 1024 or > 65000) continue;
+            if (await ProbeLocalWebUiAsync(basePort + 1, 250).ConfigureAwait(false))
+                return basePort;
+        }
+        return null;
+    }
+
+    private static int? ReadBasePortFromSunshineConf(string sunshineDir)
+    {
+        try
+        {
+            var confPath = Path.Combine(sunshineDir, "sunshine.conf");
+            if (!File.Exists(confPath)) return null;
+            foreach (var raw in File.ReadLines(confPath))
+            {
+                var line = raw.Trim();
+                if (!line.StartsWith("port", StringComparison.OrdinalIgnoreCase)) continue;
+                var idx = line.IndexOf('=');
+                if (idx < 0) continue;
+                var key = line[..idx].Trim();
+                if (!key.Equals("port", StringComparison.OrdinalIgnoreCase)) continue;
+                if (int.TryParse(line[(idx + 1)..].Trim(), out var p) && p is >= 1024 and <= 65000)
+                    return p;
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    private static async Task<string?> FindReachableLocalWebUiHostAsync(int port, int timeoutMs)
+    {
+        if (await ProbeTcpPortAsync("127.0.0.1", port, timeoutMs).ConfigureAwait(false))
+            return "127.0.0.1";
+        if (await ProbeTcpPortAsync("::1", port, timeoutMs).ConfigureAwait(false))
+            return "[::1]";
+        return null;
+    }
+
     private static async Task<bool> ProbeLocalWebUiAsync(int port, int timeoutMs) =>
-        await ProbeTcpPortAsync("127.0.0.1", port, timeoutMs).ConfigureAwait(false)
-        || await ProbeTcpPortAsync("::1", port, timeoutMs).ConfigureAwait(false);
+        await FindReachableLocalWebUiHostAsync(port, timeoutMs).ConfigureAwait(false) is not null;
 
     private static async Task<bool> ProbeTcpPortAsync(string host, int port, int timeoutMs)
     {

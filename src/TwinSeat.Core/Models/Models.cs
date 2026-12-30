@@ -6,26 +6,30 @@ namespace TwinSeat.Core.Models;
 /// </summary>
 public sealed record AppConfig
 {
-    public int SchemaVersion { get; init; } = 1;
+    public int SchemaVersion { get; init; } = 2;
     public int BasePort { get; init; } = 48989;
     public int TargetFps { get; init; } = 60;
     public int TargetWidth { get; init; } = 1920;
     public int TargetHeight { get; init; } = 1080;
     public bool AutostartEnabled { get; init; } = true;
     public bool ApplyDwm60FpsTweak { get; init; } = true;
+    public bool AutoStartSeat2OnLaunch { get; init; } = true;
+    public bool AutoConfigureFirewall { get; init; } = true;
     public string PreferredAudioSink { get; init; } = "Remote Audio";
     public string SunshineDirectory { get; init; } = "";
     public string GitHubRepo { get; init; } = "Nuttme11/TwinSeat";
     public bool AutoCheckUpdates { get; init; } = true;
+    public bool WizardCompleted { get; init; } = false;
     public ThemeConfig Theme { get; init; } = new();
     public List<AppProfileSpec> Profiles { get; init; } = DefaultProfiles();
 
     public static List<AppProfileSpec> DefaultProfiles() =>
     [
         new("chrome", "Google Chrome", AppIsolationMode.CliProfile, "chrome.exe", "--user-data-dir=\"{profileDir}\""),
+        new("edge", "Microsoft Edge", AppIsolationMode.CliProfile, "msedge.exe", "--user-data-dir=\"{profileDir}\""),
         new("firefox", "Mozilla Firefox", AppIsolationMode.CliProfile, "firefox.exe", "-P TwinSeat -no-remote"),
         new("steam", "Steam", AppIsolationMode.CliProfile, "steam.exe", "-offline"),
-        new("discord", "Discord", AppIsolationMode.CliProfile, "Discord.exe", "--multi-instance"),
+        new("discord", "Discord", AppIsolationMode.CliProfile, "Discord.exe", "--processStart Discord.exe"),
         new("anticheat", "Anticheat Games", AppIsolationMode.NativeDirect, "", "")
     ];
 }
@@ -41,7 +45,7 @@ public sealed record ThemeConfig
     public int Blur { get; init; } = 6;
     public int Opacity { get; init; } = 84;
     public int PixelSize { get; init; } = 6;
-    public bool Frame { get; init; } = true;
+    public bool Frame { get; init; } = false;
     public bool Globe { get; init; } = true;
     public bool Grid { get; init; } = true;
     public bool Scan { get; init; } = true;
@@ -101,22 +105,54 @@ public sealed record GpuTelemetrySnapshot(
 }
 
 /// <summary>
+/// Shared folder availability for the Profiles tab.
+/// </summary>
+public sealed record SharedFolderInfo(
+    string Id,
+    string Label,
+    string Path,
+    bool Exists);
+
+/// <summary>
+/// Resolved runtime view of an app profile including detected executable path.
+/// </summary>
+public sealed record ProfileRuntimeInfo(
+    string Id,
+    string DisplayName,
+    AppIsolationMode Mode,
+    string ExecutableName,
+    string? ResolvedPath,
+    bool IsInstalled,
+    string ArgumentsPreview);
+
+/// <summary>
 /// Snapshot of Seat 1 / Seat 2 runtime state pushed to the UI and tray.
 /// </summary>
 public sealed record RuntimeStatusSnapshot(
     string AppVersion,
     string OsDescription,
+    bool IsElevated,
     bool IsWindows11ProSupported,
     bool IsChildSessionEnabled,
+    int? ChildSessionId,
     bool IsSeat2Running,
+    bool IsSunshineInstalled,
+    string SunshinePath,
     bool IsSunshineRunning,
+    bool IsApolloDetected,
     bool IsPipeConnected,
+    bool IsFirewallConfigured,
     string? TailscaleIp,
     int ActiveBasePort,
+    int TargetFps,
     bool HasDwmBackup,
+    int? DwmIntervalMs,
     GpuTelemetrySnapshot Gpu,
     string? LatestAvailableVersion,
-    string? LastError);
+    string? LastError,
+    IReadOnlyList<SharedFolderInfo> SharedFolders,
+    IReadOnlyList<ProfileRuntimeInfo> Profiles,
+    IReadOnlyList<string> RecentLogs);
 
 /// <summary>
 /// Backup of the original DWMFRAMEINTERVAL registry value for safe 1-click rollback.

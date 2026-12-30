@@ -13,17 +13,19 @@ internal static class Program
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
             .Split('+')[0]
         ?? typeof(Program).Assembly.GetName().Version?.ToString(3)
-        ?? "0.1.0";
+        ?? "0.2.0";
 
     [STAThread]
     private static void Main(string[] args)
     {
         TwinSeatPaths.EnsureBaseDirectories();
+        var logger = new AppLogger(TwinSeatPaths.LogsDir);
 
-        // Seat-agent mode: runs silently inside the Child Session and hosts portable Sunshine.
+        // Seat-agent mode: runs inside Child Session desktop (winsta0\default) and hosts portable Sunshine.
         if (args.Any(a => a.Equals("--seat", StringComparison.OrdinalIgnoreCase)))
         {
-            RunSeatAgentAsync().GetAwaiter().GetResult();
+            logger.Info($"Starting Seat-agent in session #{System.Diagnostics.Process.GetCurrentProcess().SessionId}");
+            RunSeatAgentAsync(logger).GetAwaiter().GetResult();
             return;
         }
 
@@ -34,10 +36,10 @@ internal static class Program
 
         ApplicationConfiguration.Initialize();
         var startMinimized = args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
-        Application.Run(new MainForm(startMinimized));
+        Application.Run(new MainForm(startMinimized, logger));
     }
 
-    private static async Task RunSeatAgentAsync()
+    private static async Task RunSeatAgentAsync(AppLogger logger)
     {
         var store = new ConfigStore(TwinSeatPaths.ConfigPath);
         var config = await store.LoadAsync();
@@ -48,21 +50,27 @@ internal static class Program
         var ports = portsResult.IsSuccess ? portsResult.Value! : new StreamingPortBlock(config.BasePort);
         var tailscaleIp = inspector.DetectTailscaleIpv4();
 
-        await streaming.StartAsync(config, ports, tailscaleIp);
+        var startRes = await streaming.StartAsync(config, ports, tailscaleIp);
+        if (startRes.IsSuccess)
+            logger.Info($"Seat-agent started Sunshine on port {ports.HttpPort} (IP: {tailscaleIp ?? "LAN"})");
+        else
+            logger.Error($"Seat-agent Sunshine failed: {startRes.ErrorMessage}");
 
         using var cts = new CancellationTokenSource();
         AppDomain.CurrentDomain.ProcessExit += (_, _) => cts.Cancel();
 
         while (!cts.IsCancellationRequested)
         {
-            var reply = await NamedPipeControlServer.SendCommandAsync($"HEARTBEAT|{ProcessId()}|{streaming.IsRunning}");
+            var reply = await NamedPipeControlServer.SendCommandAsync($"HEARTBEAT|{Environment.ProcessId}|{streaming.IsRunning}");
             if (string.Equals(reply, "RESTART_SUNSHINE", StringComparison.OrdinalIgnoreCase))
             {
+                logger.Info("Seat-agent received RESTART_SUNSHINE command.");
                 await streaming.StopAsync();
                 await streaming.StartAsync(config, ports, tailscaleIp);
             }
             else if (string.Equals(reply, "STOP", StringComparison.OrdinalIgnoreCase))
             {
+                logger.Info("Seat-agent received STOP command.");
                 break;
             }
 
@@ -78,6 +86,4 @@ internal static class Program
 
         await streaming.StopAsync();
     }
-
-    private static int ProcessId() => Environment.ProcessId;
 }

@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TwinSeat/02 — Installer</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root { --lime: #b5ff7c; --ink: #f1f6f1; --muted: #939e96; --cyan: #67d8ff; --warn: #ffd166; --err: #ff6b6b; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 0; background: var(--lime); color: var(--ink); font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; min-height: 100vh; }
+    .grid-bg {
+      background-image: linear-gradient(to right, rgba(181,255,124,0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(181,255,124,0.06) 1px, transparent 1px);
+      background-size: 48px 48px;
+    }
+    .scanlines {
+      background-image: repeating-linear-gradient(0deg, rgba(0,0,0,0.14) 0px, rgba(0,0,0,0.14) 1px, transparent 1px, transparent 3px);
+    }
+    .card { background: rgba(20, 24, 22, 0.88); border: 1px solid #2f3832; backdrop-filter: blur(6px); }
+    .brace-btn {
+      color: #0e110e; background: var(--lime); border: 2px solid var(--lime); font-weight: 800;
+      text-transform: uppercase; letter-spacing: 0.08em; cursor: pointer;
+      transition: transform 90ms steps(2), box-shadow 90ms steps(2);
+    }
+    .brace-btn:hover { transform: translate(-2px, -2px); box-shadow: 4px 4px 0 0 rgba(181,255,124,0.35); }
+    .brace-btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; box-shadow: none; }
+    .ghost-btn { border: 1px solid #2f3832; background: #101212; color: var(--ink); text-transform: uppercase; cursor: pointer; }
+    .ghost-btn:hover { border-color: var(--lime); color: var(--lime); }
+    .seg-row { display: grid; grid-template-columns: repeat(20, 1fr); gap: 3px; }
+    .seg { height: 14px; background: #232825; border: 1px solid #2e3530; }
+    .seg.on { background: var(--lime); border-color: var(--lime); box-shadow: 0 0 6px rgba(181,255,124,0.35); }
+    .opt { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid #252b27; background: rgba(12,14,14,0.75); cursor: pointer; }
+    .opt:hover { border-color: rgba(181,255,124,0.55); }
+    .opt input { accent-color: var(--lime); width: 16px; height: 16px; cursor: pointer; }
+    @keyframes blink { 0%,49%{opacity:1} 50%,100%{opacity:0.2} }
+    .blink { animation: blink 0.9s steps(2) infinite; }
+  </style>
+</head>
+<body class="p-3">
+  <div class="relative min-h-[calc(100vh-24px)] bg-[#111313] border-4 border-[#060707] overflow-hidden flex flex-col">
+    <canvas id="bg" class="absolute inset-0 w-full h-full pointer-events-none" style="image-rendering:pixelated;"></canvas>
+    <div class="absolute inset-0 grid-bg pointer-events-none"></div>
+    <div class="absolute inset-0 scanlines pointer-events-none"></div>
+
+    <div class="relative z-10 flex flex-col flex-1 p-5 sm:p-6 gap-4">
+      <!-- Top Header -->
+      <header class="flex flex-wrap items-center justify-between gap-2 border-b border-[#b5ff7c]/60 pb-3 text-xs uppercase tracking-wider">
+        <div class="flex items-center gap-2.5">
+          <svg class="w-5 h-5" viewBox="0 0 16 16" shape-rendering="crispEdges">
+            <rect x="1" y="2" width="8" height="7" fill="none" stroke="#b5ff7c" stroke-width="1.5"/>
+            <rect x="3" y="4" width="2" height="2" fill="#b5ff7c"/>
+            <rect x="7" y="7" width="8" height="7" fill="#111313" stroke="#b5ff7c" stroke-width="1.5"/>
+            <rect x="11" y="10" width="2" height="2" fill="#67d8ff"/>
+          </svg>
+          <span class="font-bold text-[#f1f6f1]">TWINSEAT/02 // SETUP WIZARD</span>
+          <span class="text-[#b5ff7c]">× × ×</span>
+        </div>
+        <div class="flex items-center gap-3">
+          <span id="osTag" class="text-[#939e96]">CHECKING OS...</span>
+          <button id="elevateBtn" type="button" class="hidden px-2 py-0.5 border border-[#ffd166] text-[#ffd166] hover:bg-[#ffd166] hover:text-[#111313] cursor-pointer font-bold">[ADMIN]</button>
+        </div>
+      </header>
+
+      <!-- Pixel Headline -->
+      <div>
+        <svg id="logo" viewBox="0 0 380 32" class="h-9 sm:h-11 w-auto block" shape-rendering="crispEdges"></svg>
+        <p class="mt-1.5 text-xs text-[#939e96] uppercase">УСТАНОВЩИК ВТОРОЙ НЕЗАВИСИМОЙ ОБОЛОЧКИ ДЛЯ MOONLIGHT + TAILSCALE</p>
+      </div>
+
+      <!-- CONFIG PANEL -->
+      <section id="configPanel" class="space-y-3 flex-1">
+        <div class="card p-3.5 space-y-2">
+          <div class="text-xs text-[#b5ff7c] font-bold uppercase">01 // ПАПКА УСТАНОВКИ</div>
+          <div class="flex gap-2">
+            <input id="installDir" type="text" class="flex-1 px-3 py-2 bg-[#0b0d0d] border border-[#2f3832] text-[#f1f6f1] text-xs font-mono outline-none focus:border-[#b5ff7c]" />
+            <button id="browseBtn" type="button" class="ghost-btn px-3 py-2 text-xs font-bold">ОБЗОР</button>
+          </div>
+        </div>
+
+        <div class="card p-3.5 space-y-2.5 text-xs">
+          <div class="text-xs text-[#b5ff7c] font-bold uppercase">02 // КОМПОНЕНТЫ И АВТОНАСТРОЙКА</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <label class="opt"><input id="optSunshine" type="checkbox" checked /><span>Скачать портативный Sunshine</span></label>
+            <label class="opt"><input id="optAutostart" type="checkbox" checked /><span>Автозапуск при входе в Windows</span></label>
+            <label class="opt"><input id="optDesktop" type="checkbox" checked /><span>Ярлык на рабочем столе</span></label>
+            <label class="opt"><input id="optStartMenu" type="checkbox" checked /><span>Ярлык в меню Пуск</span></label>
+            <label class="opt"><input id="optDwm" type="checkbox" checked /><span>Твик 60 FPS (DWM, с бэкапом)</span></label>
+            <label class="opt"><input id="optFirewall" type="checkbox" checked /><span>Firewall (только LAN + Tailscale)</span></label>
+          </div>
+          <div id="sysSummary" class="pt-1 text-xs text-[#67d8ff]"></div>
+        </div>
+      </section>
+
+      <!-- PROGRESS PANEL -->
+      <section id="progressPanel" class="hidden space-y-3 flex-1">
+        <div class="card p-4 space-y-3">
+          <div class="flex justify-between text-xs uppercase font-bold">
+            <span id="progTitle" class="text-[#b5ff7c]">УСТАНОВКА...</span>
+            <span id="progPct">0%</span>
+          </div>
+          <div id="progSegs" class="seg-row"></div>
+          <pre id="progLog" class="text-xs text-[#c7d3ca] bg-[#0b0d0d] border border-[#252b27] p-3 h-44 overflow-y-auto whitespace-pre-wrap m-0 leading-relaxed"></pre>
+        </div>
+      </section>
+
+      <!-- Bottom Actions -->
+      <footer class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#252b27]">
+        <button id="cancelBtn" type="button" class="ghost-btn px-4 py-2 text-xs font-bold">ВЫХОД</button>
+        <div class="flex items-center gap-2">
+          <button id="installBtn" type="button" class="brace-btn px-6 py-2.5 text-xs">{ УСТАНОВИТЬ TWINSEAT }</button>
+          <button id="launchBtn" type="button" class="hidden brace-btn px-6 py-2.5 text-xs">{ ЗАПУСТИТЬ TWINSEAT }</button>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <script>
+    const bridge = window.chrome?.webview;
+    const send = (action, extra = {}) => bridge && bridge.postMessage({ action, ...extra });
+
+    // Pixel logo
+    const FONT = {
+      T:["11111","00100","00100","00100","00100","00100","00100"], W:["10001","10001","10001","10101","10101","11011","10001"],
+      I:["11111","00100","00100","00100","00100","00100","11111"], N:["10001","11001","10101","10011","10001","10001","10001"],
+      S:["01111","10000","10000","01110","00001","00001","11110"], E:["11111","10000","10000","11110","10000","10000","11111"],
+      A:["01110","10001","10001","11111","10001","10001","10001"], "/":["00001","00010","00010","00100","01000","01000","10000"],
+      "0":["01110","10011","10101","10101","11001","10001","01110"], "2":["01110","10001","00001","00110","01000","10000","11111"]
+    };
+    (function(){
+      const svg = document.getElementById("logo"); let cx = 0, out = "";
+      "TWINSEAT/02".split("").forEach((ch, idx) => {
+        const g = FONT[ch]; const fill = ch === "/" || idx >= 9 ? "#b5ff7c" : "#f1f6f1";
+        for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++)
+          if (g[r][c] === "1") out += `<rect x="${(cx+c)*4}" y="${r*4+2}" width="4" height="4" fill="${fill}"/>`;
+        cx += 6.25;
+      });
+      svg.setAttribute("viewBox", `0 0 ${Math.ceil(cx*4)} 32`);
+      svg.innerHTML = out;
+    })();
+
+    // Pixel Earth background
+    const canvas = document.getElementById("bg"), ctx = canvas.getContext("2d");
+    let gw = 0, gh = 0, t = 0;
+    function resize() {
+      const r = canvas.parentElement.getBoundingClientRect();
+      gw = Math.max(60, Math.ceil(r.width / 6)); gh = Math.max(40, Math.ceil(r.height / 6));
+      canvas.width = gw; canvas.height = gh;
+    }
+    function frame() {
+      ctx.fillStyle = "#111313"; ctx.fillRect(0, 0, gw, gh);
+      const cx = Math.floor(gw * 0.8), cy = Math.floor(gh * 0.92), R = Math.floor(Math.min(gw * 0.3, gh * 0.65));
+      for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+        const d2 = dx*dx + dy*dy; if (d2 > R*R) continue;
+        const px = cx + dx, py = cy + dy; if (px < 0 || px >= gw || py < 0 || py >= gh) continue;
+        const nx = dx / R, ny = dy / R, nz = Math.sqrt(Math.max(0, 1 - nx*nx - ny*ny));
+        const light = Math.max(0, nx*-0.45 + ny*-0.55 + nz*0.72);
+        const h = Math.sin((Math.atan2(nx,nz)+t*0.2)*2.3)*Math.cos(Math.asin(ny)*2.6) + Math.cos((Math.atan2(nx,nz)+t*0.2)*4.8)*0.4;
+        ctx.fillStyle = h > 0.14 ? (light > 0.6 ? "#8fd46a" : light > 0.35 ? "#549e46" : "#27592c") : (light > 0.5 ? "#2b79ad" : "#122f4a");
+        ctx.fillRect(px, py, 1, 1);
+      }
+      t += 0.035; requestAnimationFrame(frame);
+    }
+    resize(); window.addEventListener("resize", resize); frame();
+
+    function renderSegs(pct) {
+      const filled = Math.round((pct / 100) * 20);
+      document.getElementById("progSegs").innerHTML = Array.from({ length: 20 }, (_, i) => `<div class="seg ${i < filled ? "on" : ""}"></div>`).join("");
+      document.getElementById("progPct").textContent = `${pct}%`;
+    }
+    function appendLog(msg) {
+      const log = document.getElementById("progLog");
+      log.textContent += `> ${msg}\n`;
+      log.scrollTop = log.scrollHeight;
+    }
+
+    document.getElementById("browseBtn").addEventListener("click", () => send("browse"));
+    document.getElementById("elevateBtn").addEventListener("click", () => send("elevate"));
+    document.getElementById("cancelBtn").addEventListener("click", () => send("close"));
+    document.getElementById("launchBtn").addEventListener("click", () => send("launchApp"));
+    document.getElementById("installBtn").addEventListener("click", () => {
+      document.getElementById("configPanel").classList.add("hidden");
+      document.getElementById("progressPanel").classList.remove("hidden");
+      document.getElementById("installBtn").disabled = true;
+      renderSegs(2);
+      send("install", {
+        installDir: document.getElementById("installDir").value.trim(),
+        desktopShortcut: document.getElementById("optDesktop").checked,
+        startMenuShortcut: document.getElementById("optStartMenu").checked,
+        autostart: document.getElementById("optAutostart").checked,
+        downloadSunshine: document.getElementById("optSunshine").checked,
+        applyDwm: document.getElementById("optDwm").checked,
+        configureFirewall: document.getElementById("optFirewall").checked
+      });
+    });
+
+    if (bridge) {
+      bridge.addEventListener("message", ev => {
+        const msg = ev.data || {};
+        if (msg.type === "init" && msg.payload) {
+          const d = msg.payload;
+          document.getElementById("installDir").value = d.installDir;
+          document.getElementById("osTag").textContent = d.os;
+          document.getElementById("elevateBtn").classList.toggle("hidden", d.elevated);
+          document.getElementById("sysSummary").textContent =
+            `${d.win11Pro ? "[OK] Child Sessions" : "[!] Win 10/Home"} • ${d.tailscaleIp ? `Tailscale: ${d.tailscaleIp}` : "Tailscale offline"} • ${d.elevated ? "Admin" : "User (DWM/FW требуют Admin)"}`;
+        } else if (msg.type === "installDir" && msg.payload) {
+          document.getElementById("installDir").value = msg.payload.path;
+        } else if (msg.type === "progress" && msg.payload) {
+          renderSegs(msg.payload.percent);
+          document.getElementById("progTitle").textContent = msg.payload.message;
+          appendLog(msg.payload.message);
+        } else if (msg.type === "done") {
+          renderSegs(100);
+          document.getElementById("progTitle").textContent = "ГОТОВО // INSTALLED";
+          document.getElementById("installBtn").classList.add("hidden");
+          document.getElementById("launchBtn").classList.remove("hidden");
+        } else if (msg.type === "error" && msg.payload) {
+          document.getElementById("progTitle").textContent = "ОШИБКА УСТАНОВКИ";
+          document.getElementById("progTitle").style.color = "#ff6b6b";
+          appendLog(`ERROR: ${msg.payload.message}`);
+          document.getElementById("installBtn").disabled = false;
+        }
+      });
+      send("ready");
+    }
+  </script>
+</body>
+</html>

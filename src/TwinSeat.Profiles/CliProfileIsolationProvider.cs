@@ -48,6 +48,7 @@ public sealed class CliProfileIsolationProvider : IAppIsolationProvider
             {
                 FileName = exe,
                 Arguments = args,
+                WorkingDirectory = Path.GetDirectoryName(exe) ?? string.Empty,
                 UseShellExecute = true
             });
             return Result.Success();
@@ -66,23 +67,69 @@ public sealed class CliProfileIsolationProvider : IAppIsolationProvider
         if (string.IsNullOrWhiteSpace(profile.ExecutableName))
             return null;
 
-        var candidates = new[]
-        {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Google", "Chrome", "Application", profile.ExecutableName),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Google", "Chrome", "Application", profile.ExecutableName),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Mozilla Firefox", profile.ExecutableName),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Steam", profile.ExecutableName),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Steam", profile.ExecutableName),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Discord", "Update.exe")
-        };
+        var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        var pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
-        foreach (var path in candidates)
+        // Discord uses Squirrel Update.exe --processStart Discord.exe
+        if (profile.ExecutableName.Equals("Discord.exe", StringComparison.OrdinalIgnoreCase))
         {
-            if (File.Exists(path) && Path.GetFileName(path).Equals(profile.ExecutableName, StringComparison.OrdinalIgnoreCase))
-                return path;
+            var discordUpdate = Path.Combine(local, "Discord", "Update.exe");
+            if (File.Exists(discordUpdate))
+                return discordUpdate;
         }
 
-        return null;
+        var candidates = new List<string>
+        {
+            Path.Combine(pf, "Google", "Chrome", "Application", profile.ExecutableName),
+            Path.Combine(pf86, "Google", "Chrome", "Application", profile.ExecutableName),
+            Path.Combine(local, "Google", "Chrome", "Application", profile.ExecutableName),
+            Path.Combine(pf86, "Microsoft", "Edge", "Application", profile.ExecutableName),
+            Path.Combine(pf, "Microsoft", "Edge", "Application", profile.ExecutableName),
+            Path.Combine(pf, "Mozilla Firefox", profile.ExecutableName),
+            Path.Combine(pf86, "Mozilla Firefox", profile.ExecutableName),
+            Path.Combine(pf86, "Steam", profile.ExecutableName),
+            Path.Combine(pf, "Steam", profile.ExecutableName)
+        };
+
+        // Also check common alternate Steam drives (D:\Steam, E:\Steam, D:\Games\Steam)
+        if (profile.ExecutableName.Equals("steam.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (var drive in new[] { "C:", "D:", "E:", "F:" })
+            {
+                candidates.Add(Path.Combine(drive + "\\", "Steam", "steam.exe"));
+                candidates.Add(Path.Combine(drive + "\\", "Games", "Steam", "steam.exe"));
+            }
+        }
+
+        return candidates.FirstOrDefault(path =>
+            File.Exists(path) &&
+            Path.GetFileName(path).Equals(profile.ExecutableName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static IReadOnlyList<SharedFolderInfo> DiscoverSharedFolders()
+    {
+        var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        var docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var downloads = Path.Combine(userProfile, "Downloads");
+
+        var steamLibCandidates = new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Steam", "steamapps"),
+            @"D:\SteamLibrary\steamapps",
+            @"D:\Steam\steamapps",
+            @"E:\SteamLibrary\steamapps"
+        };
+        var steamLib = steamLibCandidates.FirstOrDefault(Directory.Exists) ?? steamLibCandidates[0];
+
+        return
+        [
+            new("desktop", "Рабочий стол", desktop, Directory.Exists(desktop)),
+            new("documents", "Документы", docs, Directory.Exists(docs)),
+            new("downloads", "Загрузки", downloads, Directory.Exists(downloads)),
+            new("steamlib", "SteamLibrary", steamLib, Directory.Exists(steamLib))
+        ];
     }
 
     private static string SanitizeSegment(string raw)

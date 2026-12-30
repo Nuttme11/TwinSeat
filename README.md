@@ -96,14 +96,10 @@ TwinSeat/
 
 ## Быстрый старт
 
-1. Скачай последний **`TwinSeat.exe`** из раздела [**Releases**](https://github.com/Nuttme11/TwinSeat/releases/latest) (`.NET` ставить не нужно — сборка `self-contained`).
-2. Положи портативный **`sunshine.exe`** в папку:
-   ```text
-   %LOCALAPPDATA%\TwinSeat\sunshine\
-   ```
-3. Запусти **`TwinSeat.exe` первый раз от имени администратора** (нужно для `WTSEnableChildSessions` и создания бэкапа `DWMFRAMEINTERVAL`).
-4. Открой вкладку **`[04] МАСТЕР`** → нажми **`{ ЗАПУСТИТЬ SEAT_02 }`**.
-5. На ноутбуке в **Moonlight** один раз добавь адрес **`<Tailscale-IP>:48989`** (копируется кнопкой **`{ COPY MOONLIGHT }`**).
+1. Скачай красивый установщик **`TwinSeat-Setup.exe`** *(или портативный **`TwinSeat.exe`**)* из раздела [**Releases**](https://github.com/Nuttme11/TwinSeat/releases/latest) (`.NET` ставить не нужно — сборка `self-contained`).
+2. В установщике отметь нужные опции (он сам скачает портативный **`sunshine.exe`**, создаст ярлыки, настроит автозапуск, Firewall LAN+Tailscale и твик `DWMFRAMEINTERVAL` 60 FPS с бэкапом).
+3. Нажми **`{ ЗАПУСТИТЬ TWINSEAT }`** — при первом запуске открой вкладку **`[04] МАСТЕР`** и проверь галочки, затем нажми **`{ ЗАПУСТИТЬ SEAT_02 }`**.
+4. На ноутбуке в **Moonlight** один раз добавь адрес **`<Tailscale-IP>:48989`** (копируется кнопкой **`{ COPY MOONLIGHT }`**). Для первичного PIN-кода нажми **`PIN UI`** (`https://localhost:48990`).
 
 ---
 

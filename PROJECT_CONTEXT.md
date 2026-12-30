@@ -15,10 +15,11 @@
 - `README.md` — инструкция по локальной сборке и выпуску релизов на GitHub
 - `.github/workflows/release.yml` — GitHub Actions CI/CD по тегу `v*`
 - `src/TwinSeat.Core/` — модели, `ConfigStore`, `PortAllocator`, `RestartBackoff`, `DwmFrameIntervalCalculator`, `GitHubReleaseUpdater`
-- `src/TwinSeat.Streaming/` — `SunshineConfigGenerator`, `SunshineHostManager`
+- `src/TwinSeat.Installer/` — Pixel Brutalist установщик `TwinSeat-Setup.exe` (оффлайн-копия или загрузка с GitHub Releases, автозагрузка Sunshine, ярлыки, автозапуск, Firewall, DWM бэкап, запись удаления)
+- `src/TwinSeat.Streaming/` — `SunshineConfigGenerator`, `SunshineHostManager`, `SunshineDownloader` (`LizardByte/Sunshine`)
 - `src/TwinSeat.Profiles/` — `CliProfileIsolationProvider` (`IAppIsolationProvider`), `ShortcutGenerator`
-- `src/TwinSeat.Win32/` — `WindowsChildSessionManager`, `RegistryTweakService`, `NamedPipeControlServer`, `WindowsNetworkInspector`, `NvidiaTelemetryProvider`, `AutostartHelper`
-- `src/TwinSeat.App/` — `Program.cs` (`--host`/`--seat`), `MainForm.cs` (Tray + WebView2), `wwwroot/index.html` (встроенный Pixel Brutalist UI + RU/EN + настройки + апдейтер)
+- `src/TwinSeat.Win32/` — `WindowsChildSessionManager` (`MsTscAx` `ConnectToChildSession` + `CreateProcessAsUserW`), `WindowsSystemTools` (Firewall/schtasks/Admin/Apollo), `RegistryTweakService`, `NamedPipeControlServer`, `WindowsNetworkInspector`, `NvidiaTelemetryProvider`, `AutostartHelper`
+- `src/TwinSeat.App/` — `Program.cs` (`--host`/`--seat`), `MainForm.cs` (live Tray + WebView2 мост), `wwwroot/index.html` (100% реальные данные + `[06] ЛОГИ` + автозагрузка Sunshine)
 - `tests/TwinSeat.Tests/CoreAndServicesTests.cs` — 7/7 xUnit-тестов
 
 ## Текущие задачи
@@ -26,7 +27,8 @@
 - [x] Реализовать `TwinSeat.slnx` (Core, Streaming, Profiles, Win32, App, Tests)
 - [x] Добавить GitHub Releases автообновление (`SHA-256` проверка + self-swap + `.github/workflows/release.yml`)
 - [x] Прогнать `dotnet test` (7/7 пройдено) и собрать single-file `TwinSeat.exe` (~49.7 МБ)
-- [ ] Подключить GitHub-репозиторий, запушить код и первый тег `v0.1.0`
+- [x] Подключить GitHub-репозиторий (`https://github.com/Nuttme11/TwinSeat`), запушить `main` и тег `v0.1.0`
+- [x] Проверить зелёный прогон Actions (`Release TwinSeat`, run `52728774717`) и первый релиз `v0.1.0` (`TwinSeat.exe` + `SHA256SUMS.txt`)
 - [ ] Прогнать smoke-чеклист на хост-ПК (Win 11 Pro + RTX 3070 + портативный Sunshine + Moonlight/Tailscale + тест античитов)
 
 ## Ключевые решения и правила

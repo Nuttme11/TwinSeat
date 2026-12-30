@@ -8,16 +8,14 @@ using TwinSeat.Core.Common;
 namespace TwinSeat.Win32;
 
 /// <summary>
-/// Manages native Windows 11 Pro Child Sessions via documented <c>wtsapi32.dll</c> + ActiveX <c>MsTscAx</c>
-/// (<c>ConnectToChildSession = true</c>) and spawns <c>TwinSeat.exe --seat</c> inside Seat 2 using
-/// <c>WTSQueryUserToken</c> + <c>CreateProcessAsUserW</c>. Zero <c>termsrv.dll</c> patching, zero VM.
+/// Manages native Windows 11 Pro Child Sessions via documented <c>wtsapi32.dll</c> + typed COM
+/// <see cref="IMsRdpExtendedSettings"/> (<c>ConnectToChildSession = true</c>).
+/// Also manages a safe session-guarded Startup launcher so <c>TwinSeat.exe --seat</c> starts
+/// automatically inside the Child Session logon WITHOUT requiring <c>SE_TCB_NAME</c> (LocalSystem).
 /// </summary>
 public sealed partial class WindowsChildSessionManager : ISessionManager, IDisposable
 {
     private const uint WtsCurrentSession = unchecked((uint)-1);
-    private const uint TokenDuplicate = 0x0002;
-    private const uint TokenAssignPrimary = 0x0001;
-    private const uint TokenQuery = 0x0008;
     private const uint TokenAllAccess = 0xF01FF;
     private const uint CreateUnicodeEnvironment = 0x00000400;
     private const uint CreateNoWindow = 0x08000000;
@@ -25,6 +23,19 @@ public sealed partial class WindowsChildSessionManager : ISessionManager, IDispo
     private Thread? _rdpUiThread;
     private Form? _rdpHostForm;
     private dynamic? _rdpControl;
+
+    [ComImport]
+    [Guid("302D8188-0052-4807-806A-362B628F9AC5")]
+    [InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    private interface IMsRdpExtendedSettings
+    {
+        [DispId(1)]
+        void put_Property([MarshalAs(UnmanagedType.BStr)] string bstrPropertyName, [In] ref object pValue);
+
+        [DispId(1)]
+        [return: MarshalAs(UnmanagedType.Struct)]
+        object get_Property([MarshalAs(UnmanagedType.BStr)] string bstrPropertyName);
+    }
 
     [LibraryImport("wtsapi32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -45,6 +56,9 @@ public sealed partial class WindowsChildSessionManager : ISessionManager, IDispo
     [LibraryImport("wtsapi32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool WTSQueryUserToken(uint sessionId, out IntPtr phToken);
+
+    [LibraryImport("kernel32.dll")]
+    private static partial uint WTSGetActiveConsoleSessionId();
 
     [LibraryImport("advapi32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -103,6 +117,47 @@ public sealed partial class WindowsChildSessionManager : ISessionManager, IDispo
         public int dwThreadId;
     }
 
+    public static bool IsCurrentProcessInChildSession()
+    {
+        try
+        {
+            var mySession = (uint)Process.GetCurrentProcess().SessionId;
+            var consoleSession = WTSGetActiveConsoleSessionId();
+            if (consoleSession == WtsCurrentSession) return false;
+            return mySession != consoleSession;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static string AutoSeatStartupScriptPath =>
+        Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.Startup),
+            "TwinSeat-AutoSeat.cmd");
+
+    /// <summary>
+    /// Installs a lightweight session-guarded Startup launcher so the moment Windows logs into Seat 2,
+    /// <c>TwinSeat.exe --auto-seat-if-child</c> launches Sunshine inside Seat 2 automatically.
+    /// Does NOTHING on the main physical console session.
+    /// </summary>
+    public static void EnsureAutoSeatStartupLauncher(string exePath)
+    {
+        try
+        {
+            var content = $"@echo off\r\nstart \"\" \"{exePath}\" --auto-seat-if-child\r\n";
+            Directory.CreateDirectory(Path.GetDirectoryName(AutoSeatStartupScriptPath)!);
+            File.WriteAllText(AutoSeatStartupScriptPath, content);
+        }
+        catch { }
+    }
+
+    public static void RemoveAutoSeatStartupLauncher()
+    {
+        try { if (File.Exists(AutoSeatStartupScriptPath)) File.Delete(AutoSeatStartupScriptPath); } catch { }
+    }
+
     public bool IsChildSessionsSupported()
     {
         try
@@ -122,20 +177,14 @@ public sealed partial class WindowsChildSessionManager : ISessionManager, IDispo
 
     public bool IsChildSessionsEnabled()
     {
-        try
-        {
-            return WTSIsChildSessionsEnabled(out var enabled) && enabled;
-        }
-        catch
-        {
-            return false;
-        }
+        try { return WTSIsChildSessionsEnabled(out var enabled) && enabled; }
+        catch { return false; }
     }
 
     public Result EnsureChildSessionsEnabled()
     {
         if (!IsChildSessionsSupported())
-            return Result.Failure("Child Sessions require Windows 11 Pro / Enterprise / Education.", "OS_UNSUPPORTED");
+            return Result.Failure("Для Child Sessions нужна Windows 11 Pro / Enterprise (Build 22000+).", "OS_UNSUPPORTED");
 
         try
         {
@@ -145,11 +194,11 @@ public sealed partial class WindowsChildSessionManager : ISessionManager, IDispo
             var ok = WTSEnableChildSessions(true);
             return ok
                 ? Result.Success()
-                : Result.Failure($"WTSEnableChildSessions failed (Win32 error {Marshal.GetLastWin32Error()}). Restart TwinSeat as Administrator.", "WTS_ENABLE_FAILED");
+                : Result.Failure($"WTSEnableChildSessions вернул ошибку Win32 {Marshal.GetLastWin32Error()}. Запусти TwinSeat от имени администратора.", "WTS_ENABLE_FAILED");
         }
         catch (Exception ex)
         {
-            return Result.Failure($"Child Session check failed: {ex.Message}", "WTS_ERROR");
+            return Result.Failure($"Ошибка проверки Child Session: {ex.Message}", "WTS_ERROR");
         }
     }
 
@@ -160,15 +209,14 @@ public sealed partial class WindowsChildSessionManager : ISessionManager, IDispo
             if (WTSGetChildSessionId(out var sessionId) && sessionId != 0 && sessionId != WtsCurrentSession)
                 return (int)sessionId;
         }
-        catch
-        {
-            // Ignore when unsupported
-        }
-
+        catch { }
         return null;
     }
 
-    public async Task<Result> StartOrAttachSeat2Async(CancellationToken ct = default)
+    public Task<Result> StartOrAttachSeat2Async(CancellationToken ct = default) =>
+        StartOrAttachSeat2Async(log: null, ct);
+
+    public async Task<Result> StartOrAttachSeat2Async(Action<string>? log, CancellationToken ct = default)
     {
         var enabled = EnsureChildSessionsEnabled();
         if (!enabled.IsSuccess)
@@ -176,7 +224,10 @@ public sealed partial class WindowsChildSessionManager : ISessionManager, IDispo
 
         var existingId = FindActiveChildSessionId();
         if (existingId.HasValue)
+        {
+            log?.Invoke($"Child Session уже активна (#{existingId.Value}).");
             return Result.Success();
+        }
 
         var tcs = new TaskCompletionSource<Result>(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -184,7 +235,7 @@ public sealed partial class WindowsChildSessionManager : ISessionManager, IDispo
         {
             try
             {
-                // Host the ActiveX RDP client in an un-minimized nearly-invisible window so DWM stays active (60 FPS).
+                log?.Invoke("Создание скрытого окна MsTscAx (ConnectToChildSession)...");
                 var form = new Form
                 {
                     Text = "TwinSeat-ChildHost",
@@ -198,13 +249,14 @@ public sealed partial class WindowsChildSessionManager : ISessionManager, IDispo
                     Top = 0
                 };
 
-                var clsid = Type.GetTypeFromProgID("MsTscAx.MsTscAx.10")
+                var clsid = Type.GetTypeFromProgID("MsTscAx.MsTscAx.11")
+                         ?? Type.GetTypeFromProgID("MsTscAx.MsTscAx.10")
                          ?? Type.GetTypeFromProgID("MsTscAx.MsTscAx.9")
                          ?? Type.GetTypeFromCLSID(new Guid("A3BC03A0-041D-42E3-AD22-882B7865C9C5"));
 
                 if (clsid is null)
                 {
-                    tcs.TrySetResult(Result.Failure("MsTscAx ActiveX control not available on this Windows installation.", "MSTSCAX_MISSING"));
+                    tcs.TrySetResult(Result.Failure("ActiveX-компонент MsTscAx не найден в Windows.", "MSTSCAX_MISSING"));
                     return;
                 }
 
@@ -216,40 +268,54 @@ public sealed partial class WindowsChildSessionManager : ISessionManager, IDispo
                 {
                     try
                     {
-                        dynamic ocx = host.GetActiveX();
+                        var ocxObj = host.GetActiveX();
+                        dynamic ocx = ocxObj;
                         _rdpControl = ocx;
+
                         ocx.Server = "localhost";
                         ocx.DesktopWidth = 1920;
                         ocx.DesktopHeight = 1080;
                         ocx.ColorDepth = 32;
 
-                        // Crucial documented setting: connect seamlessly to current user's native Child Session
-                        dynamic advanced = ocx.AdvancedSettings9;
-                        advanced.EnableCredSspSupport = true;
-                        advanced.AudioRedirectionMode = 0; // Bring to this session (captured by Sunshine inside Seat 2)
-                        advanced.AudioCaptureRedirectionMode = true;
-                        advanced.RedirectClipboard = true;
-                        advanced.RedirectPrinters = false;
-                        advanced.RedirectSmartCards = false;
-                        advanced.SmartSizing = true;
+                        try
+                        {
+                            dynamic adv = ocx.AdvancedSettings9;
+                            adv.EnableCredSspSupport = true;
+                            adv.AuthenticationLevel = 0;
+                            adv.NegotiateSecurityLayer = false;
+                            adv.AudioRedirectionMode = 0; // play inside Seat 2 so Sunshine captures it
+                            adv.AudioCaptureRedirectionMode = true;
+                            adv.RedirectClipboard = true;
+                            adv.RedirectPrinters = false;
+                            adv.RedirectSmartCards = false;
+                            adv.DisplayConnectionBar = false;
+                            adv.SmartSizing = true;
+                        }
+                        catch (Exception advEx)
+                        {
+                            log?.Invoke($"AdvancedSettings warning: {advEx.Message}");
+                        }
 
-                        dynamic ext = ocx;
-                        ext.set_Property("ConnectToChildSession", true);
-                    }
-                    catch
-                    {
-                        // Fallback: try standard ChildSession property name
-                        try { _rdpControl!.ConnectToChildSession = true; } catch { }
-                    }
+                        // Crucial typed COM call — dynamic set_Property fails silently!
+                        if (ocxObj is IMsRdpExtendedSettings extSettings)
+                        {
+                            object enableChild = true;
+                            extSettings.put_Property("ConnectToChildSession", ref enableChild);
+                            log?.Invoke("IMsRdpExtendedSettings.ConnectToChildSession = true OK.");
+                        }
+                        else
+                        {
+                            tcs.TrySetResult(Result.Failure("Интерфейс IMsRdpExtendedSettings не поддерживается этим MsTscAx.", "EXT_SETTINGS_MISSING"));
+                            return;
+                        }
 
-                    try
-                    {
-                        _rdpControl!.Connect();
+                        ocx.Connect();
+                        log?.Invoke("Вызван MsTscAx.Connect()...");
                         tcs.TrySetResult(Result.Success());
                     }
                     catch (Exception ex)
                     {
-                        tcs.TrySetResult(Result.Failure($"Child Session Connect() failed: {ex.Message}", "RDP_CONNECT_FAILED"));
+                        tcs.TrySetResult(Result.Failure($"Ошибка подключения Child Session: {ex.Message}", "RDP_CONNECT_FAILED"));
                     }
                 };
 
@@ -257,7 +323,7 @@ public sealed partial class WindowsChildSessionManager : ISessionManager, IDispo
             }
             catch (Exception ex)
             {
-                tcs.TrySetResult(Result.Failure($"Failed to initialize Child Session host: {ex.Message}", "CHILD_INIT_FAILED"));
+                tcs.TrySetResult(Result.Failure($"Сбой инициализации Child Session: {ex.Message}", "CHILD_INIT_FAILED"));
             }
         });
 
@@ -269,22 +335,24 @@ public sealed partial class WindowsChildSessionManager : ISessionManager, IDispo
         if (!initResult.IsSuccess)
             return initResult;
 
-        // Wait briefly for Windows to assign the Child Session ID
-        for (var i = 0; i < 20; i++)
+        // Wait up to 15s for Windows to actually assign the Child Session ID
+        for (var i = 0; i < 30; i++)
         {
             await Task.Delay(500, ct).ConfigureAwait(false);
-            if (FindActiveChildSessionId().HasValue)
+            var cid = FindActiveChildSessionId();
+            if (cid.HasValue)
+            {
+                log?.Invoke($"Windows создал Child Session #{cid.Value}.");
                 return Result.Success();
+            }
         }
 
-        return Result.Success();
+        return Result.Failure(
+            "MsTscAx.Connect() вызван, но Windows не выдал ID Child Session за 15 сек. Проверь, включены ли Удалённые рабочие столы / Child Sessions (Win 11 Pro).",
+            "CHILD_SESSION_TIMEOUT");
     }
 
-    /// <summary>
-    /// Spawns <c>TwinSeat.exe --seat</c> directly inside the active Child Session desktop (<c>winsta0\default</c>).
-    /// Requires Administrator privileges (<c>WTSQueryUserToken</c>).
-    /// </summary>
-    public Result LaunchProcessInSession(int sessionId, string exePath, string arguments)
+    public Result TryLaunchProcessInSession(int sessionId, string exePath, string arguments)
     {
         IntPtr userToken = IntPtr.Zero;
         IntPtr primaryToken = IntPtr.Zero;
@@ -295,28 +363,16 @@ public sealed partial class WindowsChildSessionManager : ISessionManager, IDispo
             if (!WTSQueryUserToken((uint)sessionId, out userToken))
             {
                 var err = Marshal.GetLastWin32Error();
-                return Result.Failure(
-                    $"WTSQueryUserToken failed (Win32 error {err}). Ensure TwinSeat runs as Administrator.",
-                    "WTS_TOKEN_FAILED");
+                return Result.Failure($"WTSQueryUserToken error {err} (expected without SYSTEM; Startup-агент запустит автоматически).", "WTS_TOKEN_PRIVILEGE");
             }
 
-            if (!DuplicateTokenEx(userToken, TokenAllAccess, IntPtr.Zero, 2 /* SecurityImpersonation */, 1 /* TokenPrimary */, out primaryToken))
-                return Result.Failure($"DuplicateTokenEx failed (Win32 error {Marshal.GetLastWin32Error()}).", "TOKEN_DUP_FAILED");
+            if (!DuplicateTokenEx(userToken, TokenAllAccess, IntPtr.Zero, 2, 1, out primaryToken))
+                return Result.Failure($"DuplicateTokenEx error {Marshal.GetLastWin32Error()}.", "TOKEN_DUP_FAILED");
 
             CreateEnvironmentBlock(out envBlock, primaryToken, false);
-
-            var si = new STARTUPINFOW
-            {
-                cb = Marshal.SizeOf<STARTUPINFOW>(),
-                lpDesktop = @"winsta0\default"
-            };
-
-            var cmdLine = $"\"{exePath}\" {arguments}";
-            var workDir = Path.GetDirectoryName(exePath);
-            var flags = CreateUnicodeEnvironment | CreateNoWindow;
-
-            if (!CreateProcessAsUserW(primaryToken, null, cmdLine, IntPtr.Zero, IntPtr.Zero, false, flags, envBlock, workDir, ref si, out var pi))
-                return Result.Failure($"CreateProcessAsUserW failed (Win32 error {Marshal.GetLastWin32Error()}).", "CREATE_PROC_FAILED");
+            var si = new STARTUPINFOW { cb = Marshal.SizeOf<STARTUPINFOW>(), lpDesktop = @"winsta0\default" };
+            if (!CreateProcessAsUserW(primaryToken, null, $"\"{exePath}\" {arguments}", IntPtr.Zero, IntPtr.Zero, false, CreateUnicodeEnvironment | CreateNoWindow, envBlock, Path.GetDirectoryName(exePath), ref si, out var pi))
+                return Result.Failure($"CreateProcessAsUserW error {Marshal.GetLastWin32Error()}.", "CREATE_PROC_FAILED");
 
             CloseHandle(pi.hThread);
             CloseHandle(pi.hProcess);
@@ -324,7 +380,7 @@ public sealed partial class WindowsChildSessionManager : ISessionManager, IDispo
         }
         catch (Exception ex)
         {
-            return Result.Failure($"Failed to launch process inside Seat 2: {ex.Message}", "SESSION_LAUNCH_ERROR");
+            return Result.Failure(ex.Message, "SESSION_LAUNCH_ERROR");
         }
         finally
         {
@@ -338,27 +394,12 @@ public sealed partial class WindowsChildSessionManager : ISessionManager, IDispo
     {
         try
         {
-            if (_rdpControl is not null)
-            {
-                try { _rdpControl.Disconnect(); } catch { }
-                _rdpControl = null;
-            }
-
-            if (_rdpHostForm is { IsDisposed: false })
-            {
-                try { _rdpHostForm.BeginInvoke(() => _rdpHostForm.Close()); } catch { }
-                _rdpHostForm = null;
-            }
-
+            if (_rdpControl is not null) { try { _rdpControl.Disconnect(); } catch { } _rdpControl = null; }
+            if (_rdpHostForm is { IsDisposed: false }) { try { _rdpHostForm.BeginInvoke(() => _rdpHostForm.Close()); } catch { } _rdpHostForm = null; }
             var id = FindActiveChildSessionId();
-            if (id.HasValue)
-                WTSLogoffSession(IntPtr.Zero, (uint)id.Value, false);
+            if (id.HasValue) WTSLogoffSession(IntPtr.Zero, (uint)id.Value, false);
         }
-        catch
-        {
-            // Best-effort cleanup
-        }
-
+        catch { }
         return Task.FromResult(Result.Success());
     }
 
@@ -373,20 +414,11 @@ public sealed partial class WindowsChildSessionManager : ISessionManager, IDispo
                 product = product.Replace("Windows 10", "Windows 11", StringComparison.OrdinalIgnoreCase);
             return $"{product} (Build {build})";
         }
-        catch
-        {
-            return Environment.OSVersion.VersionString;
-        }
+        catch { return Environment.OSVersion.VersionString; }
     }
 
-    public void Dispose()
-    {
-        _ = StopSeat2Async();
-    }
+    public void Dispose() => _ = StopSeat2Async();
 
-    /// <summary>
-    /// Minimal <see cref="AxHost"/> wrapper for late-bound MsTscAx ActiveX hosting (no PIA DLL needed).
-    /// </summary>
     private sealed class AxRdpHost(string clsid) : AxHost(clsid)
     {
         public object GetActiveX() => GetOcx() ?? throw new InvalidOperationException("MsTscAx OCX instance is null.");

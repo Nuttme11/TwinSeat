@@ -311,6 +311,23 @@
             </article>
           </div>
 
+          <!-- LIVE SEAT 2 LAUNCH PROGRESS MONITOR (0% -> 100%) -->
+          <article id="launchProgressCard" class="hidden ts-card ts-card-active p-4 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs uppercase font-bold">
+              <span id="lpStage" style="color: var(--ts-lime);">[0/7] ПОДГОТОВКА...</span>
+              <div class="flex items-center gap-2">
+                <span id="lpPct">0%</span>
+                <button id="lpCloseBtn" type="button" class="text-[#939e96] hover:text-[#f1f6f1] cursor-pointer">[×]</button>
+              </div>
+            </div>
+            <div id="lpSegs" class="ts-seg-row"></div>
+            <div id="lpDetail" class="text-xs text-[#939e96] break-all"></div>
+            <div id="lpActions" class="hidden flex flex-wrap gap-2 pt-1">
+              <button id="lpRetryBtn" type="button" class="ts-brace-btn px-3 py-1 text-xs font-bold"><span class="b-l">{</span><span>ПОВТОРИТЬ</span><span class="b-r">}</span></button>
+              <button id="lpLogsBtn" type="button" class="ts-ghost-btn px-3 py-1 text-xs font-bold">ОТКРЫТЬ ЛОГИ</button>
+            </div>
+          </article>
+
           <!-- Sunshine Auto-Download Callout (shown when sunshine.exe is missing) -->
           <article id="sunshineMissingCard" class="hidden ts-card p-4 border-[#ffd166] space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-3">
@@ -998,8 +1015,11 @@
     document.getElementById("copyNetBtn").addEventListener("click", () => postToHost("copyAddress"));
     document.getElementById("openPinUiBtn").addEventListener("click", () => postToHost("openSunshineUi"));
     document.getElementById("openPinNetBtn").addEventListener("click", () => postToHost("openSunshineUi"));
-    document.getElementById("startSeat2Btn").addEventListener("click", () => postToHost("startSeat2"));
-    document.getElementById("wizStartBtn").addEventListener("click", () => postToHost("startSeat2"));
+    document.getElementById("lpCloseBtn").addEventListener("click", () => document.getElementById("launchProgressCard").classList.add("hidden"));
+    document.getElementById("lpRetryBtn").addEventListener("click", () => postToHost("startSeat2"));
+    document.getElementById("lpLogsBtn").addEventListener("click", () => setTab("logs"));
+    document.getElementById("startSeat2Btn").addEventListener("click", () => { setTab("overview"); postToHost("startSeat2"); });
+    document.getElementById("wizStartBtn").addEventListener("click", () => { setTab("overview"); postToHost("startSeat2"); });
     document.getElementById("stopSeat2Btn").addEventListener("click", () => postToHost("stopSeat2"));
     document.getElementById("restartSeat2Btn").addEventListener("click", () => postToHost("restartSeat2"));
     document.getElementById("downloadSunshineBtn").addEventListener("click", () => postToHost("downloadSunshine"));
@@ -1059,6 +1079,21 @@
           if (!cfg.wizardCompleted) setTab("wizard");
         } else if (msg.type === "status" && msg.payload) {
           renderStatus(msg.payload);
+        } else if (msg.type === "launchProgress" && msg.payload) {
+          const lp = msg.payload;
+          const card = document.getElementById("launchProgressCard");
+          const stageEl = document.getElementById("lpStage");
+          const detailEl = document.getElementById("lpDetail");
+          const actionsEl = document.getElementById("lpActions");
+          card.classList.remove("hidden");
+          document.getElementById("lpPct").textContent = `${lp.percent}%`;
+          stageEl.textContent = lp.stage;
+          detailEl.textContent = lp.detail || "";
+          const cls = lp.status === "error" ? "on-warn" : (lp.status === "done" ? "on-accent" : "on-cyan");
+          stageEl.style.color = lp.status === "error" ? "#ff6b6b" : "var(--ts-lime)";
+          card.style.borderColor = lp.status === "error" ? "#ff6b6b" : "";
+          renderSegBar("lpSegs", Math.round((lp.percent / 100) * 16), cls);
+          actionsEl.classList.toggle("hidden", lp.status !== "error");
         } else if (msg.type === "downloadProgress" && msg.payload) {
           document.getElementById("sunshineMissingCard").classList.remove("hidden");
           document.getElementById("dlProgressWrap").classList.remove("hidden");

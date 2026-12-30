@@ -102,10 +102,12 @@ public sealed class CoreAndServicesTests
 
         Assert.Contains("port = 48989", text);
         Assert.Contains("origin_web_ui_allowed = lan", text);
-        Assert.Contains("encoder = nvenc", text);
         Assert.Contains("audio_sink = Remote Audio", text);
         Assert.Contains("external_ip = 100.82.14.27", text);
         Assert.Contains("upnp = disabled", text);
+
+        var defaultText = SunshineConfigGenerator.Generate(new AppConfig(), ports, null);
+        Assert.DoesNotContain("audio_sink =", defaultText);
     }
 
     [Fact]

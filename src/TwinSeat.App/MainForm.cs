@@ -199,7 +199,16 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                 if (cmd.StartsWith("HEARTBEAT|", StringComparison.OrdinalIgnoreCase))
                 {
                     var parts = cmd.Split('|');
-                    _seatSunshineReportedRunning = parts.Length >= 3 && bool.TryParse(parts[2], out var r) && r;
+                    var payload = parts.Length >= 3 ? parts[2] : "False";
+                    if (payload.StartsWith("ERR:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _seatSunshineReportedRunning = false;
+                        SetError($"Sunshine inside Seat 2 failed: {payload[4..]}");
+                    }
+                    else
+                    {
+                        _seatSunshineReportedRunning = bool.TryParse(payload, out var r) && r;
+                    }
                     if (_pendingSeatStop) { _pendingSeatStop = false; return Task.FromResult("STOP"); }
                     if (_pendingSeatRestart) { _pendingSeatRestart = false; return Task.FromResult("RESTART_SUNSHINE"); }
                     return Task.FromResult("OK");
@@ -503,22 +512,55 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
         }
     }
 
+    private async Task EmitLaunchProgressAsync(int percent, string stage, string status = "running", string? detail = null)
+    {
+        _logger.Info($"[SEAT2 {percent}%] {stage}{(detail is null ? "" : $" — {detail}")}");
+        await SendToUiAsync("launchProgress", new { percent, stage, status, detail });
+    }
+
     private async Task StartSeat2Async()
     {
-        if (!IsSunshineInstalled())
+        _lastError = null;
+        await EmitLaunchProgressAsync(5, "[1/7] Проверка ОС Windows 11 Pro и прав...");
+
+        if (!_sessionManager.IsChildSessionsSupported())
         {
-            SetError("Portable Sunshine not installed yet. Downloading automatically...");
-            await SendToastAsync("SUNSHINE NOT FOUND — DOWNLOADING...");
-            await DownloadSunshineAsync();
-            if (!IsSunshineInstalled()) return;
+            var msg = "Нативные Child Sessions требуют Windows 11 Pro / Enterprise (Build 22000+). На текущей ОС запуск Seat 2 невозможен.";
+            SetError(msg);
+            await EmitLaunchProgressAsync(5, "Неподдерживаемая ОС", "error", msg);
+            await PushStatusAsync();
+            return;
         }
 
+        await EmitLaunchProgressAsync(15, "[2/7] Проверка портативного Sunshine...");
+        if (!IsSunshineInstalled())
+        {
+            await EmitLaunchProgressAsync(20, "[2/7] Sunshine не найден — автоматическая загрузка...");
+            await DownloadSunshineAsync();
+            if (!IsSunshineInstalled())
+            {
+                await EmitLaunchProgressAsync(20, "Ошибка загрузки Sunshine", "error", _lastError ?? "sunshine.exe не найден");
+                return;
+            }
+        }
+
+        await EmitLaunchProgressAsync(32, "[3/7] Подбор портов и генерация sunshine.conf...");
+        var portRes = await Task.Run(() => _portAllocator.Allocate(_config.BasePort));
+        if (portRes.IsSuccess) _activePorts = portRes.Value!;
+        var confRes = await _sunshine.EnsureConfigAsync(_config, _activePorts, _network.DetectTailscaleIpv4());
+        if (!confRes.IsSuccess)
+        {
+            SetError(confRes.ErrorMessage);
+            await EmitLaunchProgressAsync(32, "Ошибка создания конфига Sunshine", "error", confRes.ErrorMessage);
+            return;
+        }
+
+        await EmitLaunchProgressAsync(45, "[4/7] Настройка DWM (FPS) и Windows Firewall...");
         if (_config.ApplyDwm60FpsTweak)
         {
             var dwmRes = _dwmTweaks.ApplyDwmFrameIntervalForFps(_config.TargetFps);
             if (!dwmRes.IsSuccess) _logger.Warn($"DWM tweak skipped: {dwmRes.ErrorMessage}");
         }
-
         if (_config.AutoConfigureFirewall && WindowsSystemTools.IsElevated() && !WindowsSystemTools.IsFirewallConfigured())
         {
             var fw = await Task.Run(() => WindowsSystemTools.ConfigureFirewallRules(_activePorts));
@@ -526,30 +568,66 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
             if (!fw.IsSuccess) _logger.Warn(fw.ErrorMessage!);
         }
 
-        var confRes = await _sunshine.EnsureConfigAsync(_config, _activePorts, _network.DetectTailscaleIpv4());
-        if (!confRes.IsSuccess) { SetError(confRes.ErrorMessage); await SendToastAsync(confRes.ErrorMessage!); return; }
-
-        var sessionRes = await _sessionManager.StartOrAttachSeat2Async();
-        if (!sessionRes.IsSuccess) { SetError(sessionRes.ErrorMessage); await SendToastAsync(sessionRes.ErrorMessage!); _ = PushStatusAsync(); return; }
-
-        var childId = _sessionManager.FindActiveChildSessionId();
+        await EmitLaunchProgressAsync(58, "[5/7] Включение Child Sessions и регистрация авто-агента...");
         var exePath = Environment.ProcessPath ?? Application.ExecutablePath;
+        WindowsChildSessionManager.EnsureAutoSeatStartupLauncher(exePath);
+
+        await EmitLaunchProgressAsync(70, "[6/7] Подключение к рабочему столу Seat 2 (MsTscAx)...");
+        var sessionRes = await _sessionManager.StartOrAttachSeat2Async(msg =>
+        {
+            _ = EmitLaunchProgressAsync(76, "[6/7] Child Session", "running", msg);
+        });
+        if (!sessionRes.IsSuccess)
+        {
+            SetError(sessionRes.ErrorMessage);
+            await EmitLaunchProgressAsync(70, "Не удалось поднять Child Session", "error", sessionRes.ErrorMessage);
+            _ = PushStatusAsync();
+            return;
+        }
+
+        await EmitLaunchProgressAsync(86, "[7/7] Запуск Sunshine внутри Seat 2...");
+        var childId = _sessionManager.FindActiveChildSessionId();
         if (childId.HasValue)
         {
-            var spawnRes = _sessionManager.LaunchProcessInSession(childId.Value, exePath, "--seat");
-            if (spawnRes.IsSuccess) _logger.Info($"Spawned Seat-agent inside Child Session #{childId.Value}");
-            else { _logger.Warn(spawnRes.ErrorMessage!); SetError(spawnRes.ErrorMessage); }
+            var spawnRes = _sessionManager.TryLaunchProcessInSession(childId.Value, exePath, "--seat");
+            if (spawnRes.IsSuccess)
+                _logger.Info($"Spawned Seat-agent directly via CreateProcessAsUserW in session #{childId.Value}");
+            else
+                _logger.Info($"Using Startup auto-seat launcher for session #{childId.Value}: {spawnRes.ErrorMessage}");
         }
-        else
+
+        // Wait up to 12 seconds for Seat-agent heartbeat + Sunshine running!
+        for (var i = 0; i < 12; i++)
         {
-            _logger.Warn("Child Session ID not detected yet; run TwinSeat as Administrator on Windows 11 Pro.");
+            if (_seatSunshineReportedRunning)
+            {
+                _config = _config with { WizardCompleted = true };
+                await _configStore.SaveAsync(_config);
+                _restartBackoff.Reset();
+                var ip = _network.DetectTailscaleIpv4() ?? _network.DetectLocalLanIpv4() ?? "localhost";
+                await EmitLaunchProgressAsync(100, $"SEAT_02 ГОТОВА // {ip}:{_activePorts.HttpPort}", "done", "Подключайся через Moonlight или открой PIN UI.");
+                _ = PushStatusAsync();
+                return;
+            }
+            if (!string.IsNullOrWhiteSpace(_lastError) && _lastError.Contains("Sunshine inside Seat 2 failed", StringComparison.OrdinalIgnoreCase))
+            {
+                await EmitLaunchProgressAsync(90, "Ошибка запуска Sunshine внутри Seat 2", "error", _lastError);
+                _ = PushStatusAsync();
+                return;
+            }
+
+            await EmitLaunchProgressAsync(86 + i, $"[7/7] Ожидание ответа от Sunshine в Seat 2 ({i + 1}/12с)...");
+            await Task.Delay(1000);
         }
 
         _config = _config with { WizardCompleted = true };
         await _configStore.SaveAsync(_config);
         _restartBackoff.Reset();
-        _lastError = null;
-        await SendToastAsync("SEAT_02 LAUNCHED");
+        await EmitLaunchProgressAsync(
+            98,
+            "Child Session активна, но агент ещё подключается",
+            "done",
+            "Проверь вкладку [06] ЛОГИ или нажми PIN UI через пару секунд. Если Windows запросит подтверждение — открой Seat 2.");
         _ = PushStatusAsync();
     }
 

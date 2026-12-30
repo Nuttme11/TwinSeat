@@ -7,7 +7,8 @@ using TwinSeat.Core.Services;
 namespace TwinSeat.Streaming;
 
 /// <summary>
-/// Manages the lifecycle of the portable Sunshine executable running inside Seat 2.
+/// Manages the lifecycle of the portable Sunshine executable running inside Seat 2,
+/// capturing stdout/stderr to <c>sunshine-seat2.log</c> and detecting immediate crashes.
 /// </summary>
 public sealed class SunshineHostManager : IStreamingHostManager
 {
@@ -17,16 +18,12 @@ public sealed class SunshineHostManager : IStreamingHostManager
     {
         get
         {
-            try
-            {
-                return _process is { HasExited: false };
-            }
-            catch
-            {
-                return false;
-            }
+            try { return _process is { HasExited: false }; }
+            catch { return false; }
         }
     }
+
+    public string? LastLogFilePath { get; private set; }
 
     public async Task<Result<string>> EnsureConfigAsync(
         AppConfig config,
@@ -68,24 +65,63 @@ public sealed class SunshineHostManager : IStreamingHostManager
         if (!File.Exists(exePath))
         {
             return Result.Failure(
-                $"Portable sunshine.exe not found at '{exePath}'. Place portable Sunshine there and restart Seat 2.",
+                $"Portable sunshine.exe not found at '{exePath}'.",
                 "SUNSHINE_MISSING");
         }
 
         try
         {
-            _process = Process.Start(new ProcessStartInfo
-            {
-                FileName = exePath,
-                Arguments = $"\"{confResult.Value}\"",
-                WorkingDirectory = sunshineDir,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            });
+            Directory.CreateDirectory(TwinSeatPaths.LogsDir);
+            var logPath = Path.Combine(TwinSeatPaths.LogsDir, "sunshine-seat2.log");
+            LastLogFilePath = logPath;
+            File.WriteAllText(logPath, $"[{DateTime.Now:HH:mm:ss}] Starting {exePath} \"{confResult.Value}\"{Environment.NewLine}");
 
-            return _process is null
-                ? Result.Failure("OS failed to spawn sunshine.exe.", "SUNSHINE_SPAWN_FAILED")
-                : Result.Success();
+            var proc = new Process
+            {
+                StartInfo = new ProcessStartInfo
+                {
+                    FileName = exePath,
+                    Arguments = $"\"{confResult.Value}\"",
+                    WorkingDirectory = sunshineDir,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                },
+                EnableRaisingEvents = true
+            };
+
+            var logLock = new object();
+            void AppendLog(string? line)
+            {
+                if (string.IsNullOrEmpty(line)) return;
+                lock (logLock)
+                {
+                    try { File.AppendAllText(logPath, line + Environment.NewLine); } catch { }
+                }
+            }
+
+            proc.OutputDataReceived += (_, e) => AppendLog(e.Data);
+            proc.ErrorDataReceived += (_, e) => AppendLog(e.Data);
+
+            if (!proc.Start())
+                return Result.Failure("OS failed to spawn sunshine.exe.", "SUNSHINE_SPAWN_FAILED");
+
+            proc.BeginOutputReadLine();
+            proc.BeginErrorReadLine();
+            _process = proc;
+
+            // Verify Sunshine stays alive instead of crashing silently on bad config
+            await Task.Delay(1500, ct).ConfigureAwait(false);
+            if (proc.HasExited)
+            {
+                var tail = ReadTail(logPath, 6);
+                return Result.Failure(
+                    $"sunshine.exe exited immediately (code {proc.ExitCode}). {tail}",
+                    "SUNSHINE_EXITED");
+            }
+
+            return Result.Success();
         }
         catch (Exception ex)
         {
@@ -103,16 +139,12 @@ public sealed class SunshineHostManager : IStreamingHostManager
                 _process.WaitForExit(3000);
             }
         }
-        catch
-        {
-            // Process already terminated
-        }
+        catch { }
         finally
         {
             _process?.Dispose();
             _process = null;
         }
-
         return Task.CompletedTask;
     }
 
@@ -120,4 +152,14 @@ public sealed class SunshineHostManager : IStreamingHostManager
         string.IsNullOrWhiteSpace(config.SunshineDirectory)
             ? TwinSeatPaths.SunshineDir
             : config.SunshineDirectory;
+
+    private static string ReadTail(string path, int maxLines)
+    {
+        try
+        {
+            var lines = File.ReadAllLines(path);
+            return string.Join(" | ", lines.TakeLast(maxLines));
+        }
+        catch { return ""; }
+    }
 }

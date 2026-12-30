@@ -15,7 +15,7 @@ public sealed record AppConfig
     public bool ApplyDwm60FpsTweak { get; init; } = true;
     public bool AutoStartSeat2OnLaunch { get; init; } = true;
     public bool AutoConfigureFirewall { get; init; } = true;
-    public string PreferredAudioSink { get; init; } = "Remote Audio";
+    public string PreferredAudioSink { get; init; } = "";
     public string SunshineDirectory { get; init; } = "";
     public string GitHubRepo { get; init; } = "Nuttme11/TwinSeat";
     public bool AutoCheckUpdates { get; init; } = true;

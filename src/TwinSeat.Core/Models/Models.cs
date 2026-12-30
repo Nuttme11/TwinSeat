@@ -127,10 +127,14 @@ public sealed record ProfileRuntimeInfo(
 
 /// <summary>
 /// Snapshot of Seat 1 / Seat 2 runtime state pushed to the UI and tray.
+/// All hardware, network, audio, and port values are dynamically detected from the host machine.
 /// </summary>
 public sealed record RuntimeStatusSnapshot(
     string AppVersion,
     string OsDescription,
+    string CpuName,
+    double TotalRamGb,
+    string DefaultAudioDevice,
     bool IsElevated,
     bool IsWindows11ProSupported,
     bool IsChildSessionEnabled,
@@ -140,10 +144,18 @@ public sealed record RuntimeStatusSnapshot(
     string SunshinePath,
     bool IsSunshineRunning,
     bool IsApolloDetected,
+    int? PrimaryHostPort,
     bool IsPipeConnected,
     bool IsFirewallConfigured,
     string? TailscaleIp,
+    string? LocalLanIp,
     int ActiveBasePort,
+    int HttpsPort,
+    int WebUiPort,
+    int RtspPort,
+    int VideoUdpPort,
+    int ControlUdpPort,
+    int AudioUdpPort,
     int TargetFps,
     bool HasDwmBackup,
     int? DwmIntervalMs,

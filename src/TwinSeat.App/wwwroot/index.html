@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TwinSeat/02</title>
+  <title>TwinSeat</title>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
     :root {
@@ -196,14 +196,14 @@
             <rect x="7" y="7" width="8" height="7" fill="#111313" stroke="var(--ts-lime)" stroke-width="1.5"/>
             <rect x="11" y="10" width="2" height="2" fill="#67d8ff"/>
           </svg>
-          <span class="text-[#f1f6f1] font-bold">TWINSEAT/02</span>
-          <span id="headerVersion" class="text-[#939e96]">v0.2.2</span>
+          <span class="text-[#f1f6f1] font-bold">TWINSEAT</span>
+          <span id="headerVersion" class="text-[#939e96]"></span>
           <span class="hidden sm:inline" style="color: var(--ts-lime);">× × ×</span>
           <span id="tailscaleBadge" class="inline-flex items-center gap-1.5 text-[#939e96]">
             <span id="tailscaleDot" class="w-2 h-2 inline-block bg-[#939e96]"></span>
-            <span id="tailscaleText">TAILSCALE: CHECKING...</span>
+            <span id="tailscaleText">NETWORK: CHECKING...</span>
           </span>
-          <button id="topUpdateBtn" type="button" class="hidden px-2 py-0.5 text-xs font-bold bg-[var(--ts-lime)] text-[#111313] cursor-pointer"></button>
+          <button id="topUpdateBtn" type="button" class="hidden px-2.5 py-0.5 text-xs font-bold bg-[var(--ts-lime)] text-[#111313] cursor-pointer hover:opacity-90"></button>
         </div>
 
         <div class="flex items-center gap-3 text-[#939e96]">
@@ -217,11 +217,11 @@
       <!-- HERO -->
       <div class="px-4 sm:px-6 pt-3.5 pb-3 border-b border-[#252b27] bg-[#111313]/35 flex flex-col lg:flex-row lg:items-end justify-between gap-3">
         <div class="min-w-0">
-          <svg id="heroWordmark" viewBox="0 0 380 32" class="h-8 sm:h-10 w-auto block" shape-rendering="crispEdges" role="img" aria-label="TWINSEAT/02"></svg>
+          <svg id="heroWordmark" viewBox="0 0 380 32" class="h-8 sm:h-10 w-auto block" shape-rendering="crispEdges" role="img" aria-label="TwinSeat"></svg>
           <div class="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#939e96] uppercase">
             <span style="color: var(--ts-lime);" data-i18n="heroTag1">DUAL-SEAT REMOTE DECK</span>
-            <span id="heroPortTag">SUNSHINE :48989</span>
-            <span class="hidden sm:inline text-[#67d8ff]" data-i18n="heroTag3">BARE-METAL ANTICHEAT</span>
+            <span id="heroPortTag">SUNSHINE</span>
+            <span id="heroCpuTag" class="hidden sm:inline text-[#67d8ff]"></span>
           </div>
         </div>
 
@@ -269,9 +269,9 @@
                 <span class="text-xs px-1.5 py-0.5 border uppercase" style="border-color: rgba(var(--ts-lime-rgb),0.5); color: var(--ts-lime);">LIVE</span>
               </div>
               <div class="space-y-1.5 text-xs border-t border-[#2f3832] pt-3">
-                <div class="flex justify-between gap-2"><span class="text-[#939e96]" data-i18n="lblHost">ХОСТ</span><span id="apolloStatus">APOLLO :47989</span></div>
+                <div class="flex justify-between gap-2"><span class="text-[#939e96]" data-i18n="lblHost">ХОСТ</span><span id="apolloStatus">—</span></div>
                 <div class="flex justify-between gap-2"><span class="text-[#939e96]" data-i18n="lblScreen">ЭКРАН</span><span data-i18n="seat1Screen">ФИЗИЧЕСКИЙ МОНИТОР</span></div>
-                <div class="flex justify-between gap-2"><span class="text-[#939e96]" data-i18n="lblAudio">ЗВУК</span><span data-i18n="seat1Audio">ОСНОВНЫЕ ДИНАМИКИ ПК</span></div>
+                <div class="flex justify-between gap-2"><span class="text-[#939e96]" data-i18n="lblAudio">ЗВУК</span><span id="seat1AudioText" class="truncate max-w-[200px]">—</span></div>
                 <div class="flex justify-between gap-2"><span class="text-[#939e96]" data-i18n="lblInput">ВВОД</span><span data-i18n="seat1Input">ФИЗ. МЫШЬ / КЛАВИАТУРА</span></div>
               </div>
               <p class="text-xs text-[#939e96] leading-relaxed pt-1 border-t border-[#252b27]" data-i18n="seat1Note">
@@ -395,16 +395,17 @@
               <button id="copyNetBtn" type="button" class="ts-brace-btn px-4 py-2.5 text-xs font-bold"><span class="b-l">{</span><span>COPY</span><span class="b-r">}</span></button>
               <button id="openPinNetBtn" type="button" class="ts-ghost-btn px-4 py-2.5 text-xs font-bold">WEB-UI PIN</button>
             </div>
-            <div class="text-xs text-[#939e96]">WEB-UI: <span id="webUiUrlText" class="text-[#67d8ff]">https://localhost:48990</span></div>
+            <div class="text-xs text-[#939e96]">WEB-UI: <span id="webUiUrlText" class="text-[#67d8ff]">—</span></div>
           </article>
           <article class="ts-card divide-y divide-[#252b27] text-xs">
             <div class="px-4 py-2.5 font-bold uppercase flex items-center justify-between gap-2" style="color: var(--ts-lime);">
-              <span data-i18n="portMap">КАРТА ПОРТОВ // БЕЗ КОНФЛИКТА С APOLLO</span>
+              <span data-i18n="portMap">ДИНАМИЧЕСКАЯ КАРТА ПОРТОВ</span>
               <button id="configFirewallBtn" type="button" class="ts-brace-btn px-3 py-1 text-xs font-bold"><span class="b-l">{</span><span>FIREWALL</span><span class="b-r">}</span></button>
             </div>
-            <div class="px-4 py-2.5 flex justify-between gap-2"><span class="text-[#939e96]">APOLLO (SEAT_01)</span><span id="netApolloRow">47984 – 48010</span></div>
-            <div class="px-4 py-2.5 flex justify-between gap-2"><span>SUNSHINE (SEAT_02) TCP/RTSP</span><span id="netTcpRow" style="color: var(--ts-lime);">48984 – 49010</span></div>
-            <div class="px-4 py-2.5 flex justify-between gap-2"><span>SUNSHINE (SEAT_02) UDP A/V</span><span id="netUdpRow" style="color: var(--ts-lime);">48998 – 49000</span></div>
+            <div class="px-4 py-2.5 flex justify-between gap-2"><span class="text-[#939e96]">PRIMARY HOST (SEAT_01)</span><span id="netApolloRow">—</span></div>
+            <div class="px-4 py-2.5 flex justify-between gap-2"><span>SUNSHINE (SEAT_02) TCP/RTSP</span><span id="netTcpRow" style="color: var(--ts-lime);">—</span></div>
+            <div class="px-4 py-2.5 flex justify-between gap-2"><span>SUNSHINE (SEAT_02) UDP A/V</span><span id="netUdpRow" style="color: var(--ts-lime);">—</span></div>
+            <div class="px-4 py-2.5 flex justify-between gap-2"><span class="text-[#939e96]">LAN / TAILSCALE</span><span id="netIpsRow" class="text-[#f1f6f1]">—</span></div>
             <div class="px-4 py-2.5 flex justify-between gap-2"><span class="text-[#939e96]">FIREWALL RULE</span><span id="netFwRow" class="text-[#67d8ff] font-bold">—</span></div>
           </article>
         </section>
@@ -493,7 +494,7 @@
             <article class="ts-card p-4 space-y-3 lg:col-span-2">
               <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#252b27] pb-2">
                 <span class="text-xs font-bold uppercase" style="color: var(--ts-lime);" data-i18n="setGroupUpdates">04 // ОБНОВЛЕНИЯ ЧЕРЕЗ GITHUB RELEASES</span>
-                <span id="updateStatusBadge" class="text-xs font-bold uppercase text-[#939e96]">v0.2.2 // SHA-256</span>
+                <span id="updateStatusBadge" class="text-xs font-bold uppercase text-[#939e96]">CHECKING...</span>
               </div>
               <div class="flex flex-wrap items-center gap-2 text-xs">
                 <input id="githubRepoInput" type="text" placeholder="Nuttme11/TwinSeat" class="flex-1 min-w-[200px] px-3 py-2 bg-[#0b0d0d] border border-[#2f3832] text-[#f1f6f1] focus:border-[var(--ts-lime)] outline-none font-mono" />
@@ -573,6 +574,7 @@
 
     const DEFAULT_STATE = { lang:"ru", accent:"#b5ff7c", dim:14, blur:6, opacity:84, pixelSize:6, frame:false, globe:true, grid:true, scan:true, anim:true };
     let state = { ...DEFAULT_STATE };
+    let appVersion = "0.3.0";
     let activeTab = "overview";
     let autostart = true;
     let lastStatus = null;
@@ -598,22 +600,31 @@
       I:["11111","00100","00100","00100","00100","00100","11111"], N:["10001","11001","10101","10011","10001","10001","10001"],
       S:["01111","10000","10000","01110","00001","00001","11110"], E:["11111","10000","10000","11110","10000","10000","11111"],
       A:["01110","10001","10001","11111","10001","10001","10001"], "/":["00001","00010","00010","00100","01000","01000","10000"],
-      "0":["01110","10011","10101","10101","11001","10001","01110"], "2":["01110","10001","00001","00110","01000","10000","11111"]
+      ".":["00000","00000","00000","00000","00000","01100","01100"],
+      "0":["01110","10011","10101","10101","11001","10001","01110"], "1":["00100","01100","00100","00100","00100","00100","01110"],
+      "2":["01110","10001","00001","00110","01000","10000","11111"], "3":["11110","00001","00001","01110","00001","00001","11110"],
+      "4":["00010","00110","01010","10010","11111","00010","00010"], "5":["11111","10000","11110","00001","00001","10001","01110"],
+      "6":["01110","10000","11110","10001","10001","10001","01110"], "7":["11111","00001","00010","00100","01000","01000","01000"],
+      "8":["01110","10001","10001","01110","10001","10001","01110"], "9":["01110","10001","10001","01111","00001","00010","01100"]
     };
 
     function renderWordmark() {
       const svg = document.getElementById("heroWordmark");
-      const text = "TWINSEAT/02";
+      const cleanVer = String(appVersion || "0.3.0").replace(/^v/i, "");
+      const text = `TWINSEAT/${cleanVer}`;
       let cx = 0, out = "";
       text.split("").forEach((ch, idx) => {
         const g = PIXEL_FONT[ch]; if (!g) return;
-        const fill = ch === "/" || idx >= 9 ? state.accent : "#f1f6f1";
-        for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++)
+        const fill = idx >= 8 ? state.accent : "#f1f6f1";
+        const w = ch === "." ? 3 : 5;
+        for (let r = 0; r < 7; r++) for (let c = 0; c < w; c++)
           if (g[r][c] === "1") out += `<rect x="${(cx+c)*4}" y="${r*4+2}" width="4" height="4" fill="${fill}"/>`;
-        cx += 6.25;
+        cx += w + 1.2;
       });
       svg.setAttribute("viewBox", `0 0 ${Math.ceil(cx*4)} 32`);
+      svg.setAttribute("aria-label", text);
       svg.innerHTML = out;
+      document.title = `TwinSeat/${cleanVer}`;
     }
 
     function setSwitchUI(id, on) {
@@ -708,38 +719,52 @@
 
     function renderStatus(s) {
       lastStatus = s;
+      if (s.appVersion && s.appVersion !== appVersion) {
+        appVersion = s.appVersion;
+        renderWordmark();
+      }
       document.getElementById("headerVersion").textContent = `v${s.appVersion}`;
       document.getElementById("osBadge").textContent = s.osDescription;
       document.getElementById("elevateBtn").classList.toggle("hidden", s.isElevated);
+      const ramPart = s.totalRamGb > 0 ? ` • ${Number(s.totalRamGb).toFixed(0)} GB RAM` : "";
+      document.getElementById("heroCpuTag").textContent = `${s.cpuName || ""}${ramPart}`;
+      document.getElementById("seat1AudioText").textContent = s.defaultAudioDevice || "Default Audio";
 
-      // Tailscale
+      // Dynamic network (Tailscale or real LAN IP — zero hardcoded IPs)
       const tsDot = document.getElementById("tailscaleDot");
       const tsText = document.getElementById("tailscaleText");
+      const activeIp = s.tailscaleIp || s.localLanIp || "localhost";
       if (s.tailscaleIp) {
         tsDot.style.background = "var(--ts-lime)";
         tsDot.classList.add("ts-blink");
         tsText.textContent = `TAILSCALE: ${s.tailscaleIp}`;
         tsText.style.color = "var(--ts-lime)";
+      } else if (s.localLanIp) {
+        tsDot.style.background = "#67d8ff";
+        tsDot.classList.remove("ts-blink");
+        tsText.textContent = `LAN: ${s.localLanIp} (NO VPN)`;
+        tsText.style.color = "#67d8ff";
       } else {
         tsDot.style.background = "#ffd166";
         tsDot.classList.remove("ts-blink");
-        tsText.textContent = "TAILSCALE: NOT DETECTED";
+        tsText.textContent = "NETWORK: LOCAL ONLY";
         tsText.style.color = "#ffd166";
       }
 
-      const ip = s.tailscaleIp || "127.0.0.1";
-      const addr = `${ip}:${s.activeBasePort}`;
+      const addr = `${activeIp}:${s.activeBasePort}`;
       document.getElementById("heroPortTag").textContent = `SUNSHINE :${s.activeBasePort}`;
       document.getElementById("moonlightAddrCode").textContent = addr;
-      document.getElementById("webUiUrlText").textContent = `https://localhost:${s.activeBasePort + 1}`;
-      document.getElementById("netTcpRow").textContent = `${s.activeBasePort - 5} – ${s.activeBasePort + 21}`;
-      document.getElementById("netUdpRow").textContent = `${s.activeBasePort + 9} – ${s.activeBasePort + 11}`;
+      document.getElementById("webUiUrlText").textContent = `https://localhost:${s.webUiPort}`;
+      document.getElementById("netTcpRow").textContent = `${s.httpsPort}, ${s.activeBasePort}, ${s.webUiPort}, ${s.rtspPort}`;
+      document.getElementById("netUdpRow").textContent = `${s.videoUdpPort}, ${s.controlUdpPort}, ${s.audioUdpPort}`;
+      document.getElementById("netIpsRow").textContent = `${s.localLanIp || "—"} / ${s.tailscaleIp || "No Tailscale"}`;
       document.getElementById("netFwRow").textContent = s.isFirewallConfigured ? "LAN + TAILSCALE [ACTIVE]" : "NOT CONFIGURED";
       document.getElementById("firewallBadge").textContent = s.isFirewallConfigured ? "FIREWALL: OK" : "FIREWALL: PENDING";
 
-      // Apollo
-      document.getElementById("apolloStatus").textContent = s.isApolloDetected ? "APOLLO :47989 [DETECTED]" : "SEAT 1 (:47989 FREE)";
-      document.getElementById("netApolloRow").textContent = s.isApolloDetected ? "47984 – 48010 [ACTIVE]" : "47984 – 48010 [FREE]";
+      // Primary Host (Apollo / Sunshine detected dynamically — never assumes user has it)
+      const primaryLabel = s.isApolloDetected && s.primaryHostPort ? `APOLLO/HOST :${s.primaryHostPort}` : "NOT DETECTED";
+      document.getElementById("apolloStatus").textContent = primaryLabel;
+      document.getElementById("netApolloRow").textContent = s.isApolloDetected && s.primaryHostPort ? `:${s.primaryHostPort} [ACTIVE]` : "NOT DETECTED";
 
       // Seat 2
       document.getElementById("sunshineMissingCard").classList.toggle("hidden", s.isSunshineInstalled);
@@ -842,11 +867,13 @@
         box.textContent = s.recentLogs.join("\n");
       }
 
-      // Top update pill
+      // Top bar one-click UPDATE button when a newer GitHub release exists
+      const topUpd = document.getElementById("topUpdateBtn");
       if (s.latestAvailableVersion) {
-        const pill = document.getElementById("topUpdateBtn");
-        pill.textContent = `{ UPDATE v${s.latestAvailableVersion} }`;
-        pill.classList.remove("hidden");
+        topUpd.textContent = `{ ОБНОВИТЬ → v${s.latestAvailableVersion} }`;
+        topUpd.classList.remove("hidden");
+      } else {
+        topUpd.classList.add("hidden");
       }
     }
 
@@ -926,7 +953,7 @@
     document.getElementById("regenShortcutsBtn").addEventListener("click", () => postToHost("regenShortcuts"));
     document.getElementById("rollbackBtn").addEventListener("click", () => postToHost("rollbackDwm"));
     document.getElementById("dismissErrBtn").addEventListener("click", () => document.getElementById("errorBanner").classList.add("hidden"));
-    document.getElementById("topUpdateBtn").addEventListener("click", () => setTab("settings"));
+    document.getElementById("topUpdateBtn").addEventListener("click", () => postToHost("applyUpdate"));
     document.getElementById("saveRepoBtn").addEventListener("click", () => postToHost("saveRepo", { repo: document.getElementById("githubRepoInput").value.trim() }));
     document.getElementById("checkUpdatesBtn").addEventListener("click", () => postToHost("checkUpdates"));
     document.getElementById("applyUpdateBtn").addEventListener("click", () => postToHost("applyUpdate"));
@@ -960,7 +987,11 @@
           const cfg = msg.payload.config || {};
           if (cfg.theme) state = { ...DEFAULT_STATE, ...cfg.theme };
           if (cfg.gitHubRepo) document.getElementById("githubRepoInput").value = cfg.gitHubRepo;
-          if (msg.payload.version) document.getElementById("updateStatusBadge").textContent = `v${msg.payload.version} // SHA-256`;
+          if (msg.payload.version) {
+            appVersion = msg.payload.version;
+            renderWordmark();
+            document.getElementById("updateStatusBadge").textContent = `v${msg.payload.version} // SHA-256`;
+          }
           if (typeof cfg.autostartEnabled === "boolean") {
             autostart = cfg.autostartEnabled;
             document.getElementById("autoLabel").textContent = `AUTOSTART: ${autostart ? "ON" : "OFF"}`;

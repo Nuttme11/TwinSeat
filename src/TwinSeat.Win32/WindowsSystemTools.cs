@@ -49,7 +49,50 @@ public static class WindowsSystemTools
     }
 
     public static bool IsApolloOrMainSunshineDetected(INetworkProbe probe) =>
-        !probe.IsTcpPortFree(47989) || Process.GetProcessesByName("apollo").Length > 0;
+        DetectPrimaryHostPort(probe).HasValue;
+
+    public static int? DetectPrimaryHostPort(INetworkProbe probe)
+    {
+        if (!probe.IsTcpPortFree(47989) || Process.GetProcessesByName("apollo").Length > 0)
+            return 47989;
+        return null;
+    }
+
+    public static (string CpuName, double TotalRamGb, string AudioDevice) DetectHostSpecs()
+    {
+        var cpu = "CPU";
+        double ramGb = 0;
+        var audio = "Default Audio Device";
+
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                Arguments = "-NoProfile -NonInteractive -Command \"$c=(Get-CimInstance Win32_Processor | Select-Object -First 1).Name; $r=(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory; $a=(Get-CimInstance Win32_SoundDevice | Where-Object {$_.Status -eq 'OK'} | Select-Object -First 1).Name; Write-Output ($c + '|' + $r + '|' + $a)\"",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+            if (p is not null)
+            {
+                var line = p.StandardOutput.ReadToEnd().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+                p.WaitForExit(5000);
+                if (!string.IsNullOrWhiteSpace(line))
+                {
+                    var parts = line.Split('|');
+                    if (parts.Length >= 1 && !string.IsNullOrWhiteSpace(parts[0])) cpu = parts[0].Trim();
+                    if (parts.Length >= 2 && double.TryParse(parts[1].Trim(), System.Globalization.CultureInfo.InvariantCulture, out var bytes))
+                        ramGb = Math.Round(bytes / (1024.0 * 1024.0 * 1024.0), 1);
+                    if (parts.Length >= 3 && !string.IsNullOrWhiteSpace(parts[2])) audio = parts[2].Trim();
+                }
+            }
+        }
+        catch { }
+
+        return (cpu, ramGb, audio);
+    }
 
     public static bool IsFirewallConfigured()
     {

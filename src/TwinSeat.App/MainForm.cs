@@ -52,7 +52,9 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
         Font = new Font("Consolas", 12, FontStyle.Bold)
     };
     private readonly NotifyIcon _trayIcon;
+    private readonly ToolStripMenuItem _trayUpdateItem;
     private readonly System.Windows.Forms.Timer _statusTimer = new() { Interval = 3000 };
+    private readonly System.Windows.Forms.Timer _updateTimer = new() { Interval = 30 * 60 * 1000 }; // every 30 min
     private readonly EventWaitHandle _showWindowEvent;
     private readonly CancellationTokenSource _cts = new();
 
@@ -60,6 +62,10 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
     private StreamingPortBlock _activePorts = new(PortAllocator.DefaultSeat2BasePort);
     private UpdateCheckResult? _latestUpdate;
     private string? _lastError;
+    private string _cachedCpuName = "Detecting CPU...";
+    private double _cachedRamGb;
+    private string _cachedAudioName = "Default Audio";
+    private bool _specsQueried;
     private bool _seatSunshineReportedRunning;
     private bool _allowExit;
     private bool _pendingSeatRestart;
@@ -68,7 +74,7 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
     private bool _isPushingStatus;
     private bool _cachedFirewallOk;
     private DateTimeOffset _firewallCheckedAtUtc = DateTimeOffset.MinValue;
-    private bool _cachedApolloDetected;
+    private int? _cachedPrimaryHostPort;
     private DateTimeOffset _apolloCheckedAtUtc = DateTimeOffset.MinValue;
 
     public MainForm(bool startMinimized, AppLogger logger)
@@ -91,8 +97,10 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
         _webView.DefaultBackgroundColor = Color.FromArgb(17, 19, 19);
         _webView.Visible = true;
 
+        _trayUpdateItem = new ToolStripMenuItem("Обновление доступно", null, async (_, _) => await ApplyUpdateAsync()) { Visible = false };
         _trayIcon = BuildTrayIcon();
         _statusTimer.Tick += async (_, _) => await PushStatusAsync();
+        _updateTimer.Tick += async (_, _) => { if (_config.AutoCheckUpdates) await CheckForUpdatesAsync(notifyUser: false); };
 
         StartShowWindowListener();
 
@@ -150,6 +158,7 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
         menu.Items.Add("Скопировать адрес Moonlight", null, (_, _) => CopyMoonlightAddress());
         menu.Items.Add("Открыть Sunshine Web-UI", null, (_, _) => OpenSunshineWebUi());
         menu.Items.Add("Проверить обновления GitHub", null, async (_, _) => await CheckForUpdatesAsync(notifyUser: true));
+        menu.Items.Add(_trayUpdateItem);
         menu.Items.Add("Откатить твик DWM", null, (_, _) => RollbackDwm());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Выход (остановить Seat 2)", null, async (_, _) => await ExitAppAsync());
@@ -199,6 +208,7 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
             });
 
             _statusTimer.Start();
+            _updateTimer.Start();
             _ = PushStatusAsync();
 
             if (_config.AutoStartSeat2OnLaunch && _config.WizardCompleted && IsSunshineInstalled() && _sessionManager.IsChildSessionsSupported())
@@ -566,11 +576,14 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
 
         if (_latestUpdate!.UpdateAvailable)
         {
-            _trayIcon.ShowBalloonTip(4000, "TwinSeat/02", $"Доступно обновление v{_latestUpdate.LatestVersion}", ToolTipIcon.Info);
+            _trayUpdateItem.Text = $"Обновить до v{_latestUpdate.LatestVersion}";
+            _trayUpdateItem.Visible = true;
+            _trayIcon.ShowBalloonTip(5000, "TwinSeat/02", $"Доступно обновление v{_latestUpdate.LatestVersion} — нажми «Обновить»", ToolTipIcon.Info);
             await SendToastAsync($"UPDATE AVAILABLE: v{_latestUpdate.LatestVersion}");
         }
         else if (notifyUser)
         {
+            _trayUpdateItem.Visible = false;
             await SendToastAsync($"UP TO DATE: v{Program.CurrentVersion}");
         }
     }
@@ -590,7 +603,7 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
 
     private void CopyMoonlightAddress()
     {
-        var ip = _network.DetectTailscaleIpv4() ?? "127.0.0.1";
+        var ip = _network.DetectTailscaleIpv4() ?? _network.DetectLocalLanIpv4() ?? "localhost";
         var addr = $"{ip}:{_activePorts.HttpPort}";
         Clipboard.SetText(addr);
         _ = SendToastAsync($"COPIED: {addr}");
@@ -617,6 +630,15 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                 var gpu = await _telemetry.ReadGpuAsync();
                 var now = DateTimeOffset.UtcNow;
 
+                if (!_specsQueried)
+                {
+                    _specsQueried = true;
+                    var specs = WindowsSystemTools.DetectHostSpecs();
+                    _cachedCpuName = specs.CpuName;
+                    _cachedRamGb = specs.TotalRamGb;
+                    _cachedAudioName = specs.AudioDevice;
+                }
+
                 if (now - _firewallCheckedAtUtc > TimeSpan.FromSeconds(30))
                 {
                     _cachedFirewallOk = WindowsSystemTools.IsFirewallConfigured();
@@ -624,7 +646,7 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                 }
                 if (now - _apolloCheckedAtUtc > TimeSpan.FromSeconds(15))
                 {
-                    _cachedApolloDetected = WindowsSystemTools.IsApolloOrMainSunshineDetected(this);
+                    _cachedPrimaryHostPort = WindowsSystemTools.DetectPrimaryHostPort(this);
                     _apolloCheckedAtUtc = now;
                 }
 
@@ -642,6 +664,9 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                 return new RuntimeStatusSnapshot(
                     AppVersion: Program.CurrentVersion,
                     OsDescription: WindowsChildSessionManager.GetWindowsEditionSummary(),
+                    CpuName: _cachedCpuName,
+                    TotalRamGb: _cachedRamGb,
+                    DefaultAudioDevice: _cachedAudioName,
                     IsElevated: WindowsSystemTools.IsElevated(),
                     IsWindows11ProSupported: _sessionManager.IsChildSessionsSupported(),
                     IsChildSessionEnabled: _sessionManager.IsChildSessionsEnabled(),
@@ -650,11 +675,19 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                     IsSunshineInstalled: File.Exists(Path.Combine(sunshineDir, "sunshine.exe")),
                     SunshinePath: sunshineDir,
                     IsSunshineRunning: _seatSunshineReportedRunning || _sunshine.IsRunning,
-                    IsApolloDetected: _cachedApolloDetected,
+                    IsApolloDetected: _cachedPrimaryHostPort.HasValue,
+                    PrimaryHostPort: _cachedPrimaryHostPort,
                     IsPipeConnected: _pipeServer.IsConnected,
                     IsFirewallConfigured: _cachedFirewallOk,
                     TailscaleIp: _network.DetectTailscaleIpv4(),
+                    LocalLanIp: _network.DetectLocalLanIpv4(),
                     ActiveBasePort: _activePorts.HttpPort,
+                    HttpsPort: _activePorts.HttpsPort,
+                    WebUiPort: _activePorts.WebUiPort,
+                    RtspPort: _activePorts.RtspPort,
+                    VideoUdpPort: _activePorts.VideoUdpPort,
+                    ControlUdpPort: _activePorts.ControlUdpPort,
+                    AudioUdpPort: _activePorts.AudioUdpPort,
                     TargetFps: _config.TargetFps,
                     HasDwmBackup: _dwmTweaks.HasBackup(),
                     DwmIntervalMs: WindowsSystemTools.ReadCurrentDwmIntervalMs(),
@@ -716,6 +749,7 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
         _allowExit = true;
         _cts.Cancel();
         _statusTimer.Stop();
+        _updateTimer.Stop();
         _pipeServer.Dispose();
         await _sunshine.StopAsync();
         _showWindowEvent.Dispose();

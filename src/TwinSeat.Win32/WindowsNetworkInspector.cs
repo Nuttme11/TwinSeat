@@ -42,6 +42,31 @@ public sealed class WindowsNetworkInspector : INetworkInspector
         return null;
     }
 
+    public string? DetectLocalLanIpv4()
+    {
+        try
+        {
+            foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (nic.OperationalStatus != OperationalStatus.Up) continue;
+                if (nic.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
+                if (nic.Name.Contains("Tailscale", StringComparison.OrdinalIgnoreCase)) continue;
+                if (nic.Description.Contains("Virtual", StringComparison.OrdinalIgnoreCase)) continue;
+
+                foreach (var addr in nic.GetIPProperties().UnicastAddresses)
+                {
+                    if (addr.Address.AddressFamily != AddressFamily.InterNetwork) continue;
+                    var b = addr.Address.GetAddressBytes();
+                    if (b[0] == 192 && b[1] == 168 || b[0] == 10 || (b[0] == 172 && b[1] is >= 16 and <= 31))
+                        return addr.Address.ToString();
+                }
+            }
+        }
+        catch { }
+
+        return null;
+    }
+
     public bool IsPortAvailable(int port)
     {
         try

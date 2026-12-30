@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TwinSeat/02 — Installer</title>
+  <title>TwinSeat — Installer</title>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
     :root { --lime: #b5ff7c; --ink: #f1f6f1; --muted: #939e96; --cyan: #67d8ff; --warn: #ffd166; --err: #ff6b6b; }
@@ -52,7 +52,7 @@
             <rect x="7" y="7" width="8" height="7" fill="#111313" stroke="#b5ff7c" stroke-width="1.5"/>
             <rect x="11" y="10" width="2" height="2" fill="#67d8ff"/>
           </svg>
-          <span class="font-bold text-[#f1f6f1]">TWINSEAT/02 // SETUP WIZARD</span>
+          <span class="font-bold text-[#f1f6f1]" id="setupHeaderTitle">TWINSEAT // SETUP WIZARD</span>
           <span class="text-[#b5ff7c]">× × ×</span>
         </div>
         <div class="flex items-center gap-3">
@@ -118,25 +118,34 @@
     const bridge = window.chrome?.webview;
     const send = (action, extra = {}) => bridge && bridge.postMessage({ action, ...extra });
 
-    // Pixel logo
+    // Dynamic pixel logo rendering TWINSEAT/<version>
     const FONT = {
       T:["11111","00100","00100","00100","00100","00100","00100"], W:["10001","10001","10001","10101","10101","11011","10001"],
       I:["11111","00100","00100","00100","00100","00100","11111"], N:["10001","11001","10101","10011","10001","10001","10001"],
       S:["01111","10000","10000","01110","00001","00001","11110"], E:["11111","10000","10000","11110","10000","10000","11111"],
       A:["01110","10001","10001","11111","10001","10001","10001"], "/":["00001","00010","00010","00100","01000","01000","10000"],
-      "0":["01110","10011","10101","10101","11001","10001","01110"], "2":["01110","10001","00001","00110","01000","10000","11111"]
+      ".":["00000","00000","00000","00000","00000","01100","01100"],
+      "0":["01110","10011","10101","10101","11001","10001","01110"], "1":["00100","01100","00100","00100","00100","00100","01110"],
+      "2":["01110","10001","00001","00110","01000","10000","11111"], "3":["11110","00001","00001","01110","00001","00001","11110"],
+      "4":["00010","00110","01010","10010","11111","00010","00010"], "5":["11111","10000","11110","00001","00001","10001","01110"],
+      "6":["01110","10000","11110","10001","10001","10001","01110"], "7":["11111","00001","00010","00100","01000","01000","01000"],
+      "8":["01110","10001","10001","01110","10001","10001","01110"], "9":["01110","10001","10001","01111","00001","00010","01100"]
     };
-    (function(){
+    function renderLogo(ver) {
       const svg = document.getElementById("logo"); let cx = 0, out = "";
-      "TWINSEAT/02".split("").forEach((ch, idx) => {
-        const g = FONT[ch]; const fill = ch === "/" || idx >= 9 ? "#b5ff7c" : "#f1f6f1";
-        for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++)
+      const text = `TWINSEAT/${String(ver || "0.3.0").replace(/^v/i, "")}`;
+      text.split("").forEach((ch, idx) => {
+        const g = FONT[ch]; if (!g) return;
+        const w = ch === "." ? 3 : 5;
+        const fill = idx >= 8 ? "#b5ff7c" : "#f1f6f1";
+        for (let r = 0; r < 7; r++) for (let c = 0; c < w; c++)
           if (g[r][c] === "1") out += `<rect x="${(cx+c)*4}" y="${r*4+2}" width="4" height="4" fill="${fill}"/>`;
-        cx += 6.25;
+        cx += w + 1.2;
       });
       svg.setAttribute("viewBox", `0 0 ${Math.ceil(cx*4)} 32`);
       svg.innerHTML = out;
-    })();
+    }
+    renderLogo("0.3.0");
 
     // Pixel Earth background
     const canvas = document.getElementById("bg"), ctx = canvas.getContext("2d");
@@ -198,6 +207,10 @@
         const msg = ev.data || {};
         if (msg.type === "init" && msg.payload) {
           const d = msg.payload;
+          if (d.version) {
+            renderLogo(d.version);
+            document.getElementById("setupHeaderTitle").textContent = `TWINSEAT/${d.version} // SETUP WIZARD`;
+          }
           document.getElementById("installDir").value = d.installDir;
           document.getElementById("osTag").textContent = d.os;
           document.getElementById("elevateBtn").classList.toggle("hidden", d.elevated);

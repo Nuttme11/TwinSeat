@@ -38,24 +38,30 @@ public sealed class SunshineDownloader(HttpClient httpClient)
             string? zipName = null;
             if (doc.RootElement.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
             {
+                // Prefer portable/lite Windows AMD64 zip, fallback to any non-debug Windows AMD64 zip
                 foreach (var asset in assets.EnumerateArray())
                 {
                     var name = asset.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
                     var url = asset.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null;
-                    if (name.Contains("windows", StringComparison.OrdinalIgnoreCase)
-                        && name.Contains("amd64", StringComparison.OrdinalIgnoreCase)
-                        && name.Contains("portable", StringComparison.OrdinalIgnoreCase)
-                        && name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                    if (!name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!name.Contains("windows", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!name.Contains("amd64", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (name.Contains("debug", StringComparison.OrdinalIgnoreCase)) continue;
+
+                    var isPreferred = name.Contains("portable", StringComparison.OrdinalIgnoreCase)
+                                   || name.Contains("lite", StringComparison.OrdinalIgnoreCase);
+
+                    if (isPreferred || zipUrl is null)
                     {
                         zipUrl = url;
                         zipName = name;
-                        break;
+                        if (isPreferred) break;
                     }
                 }
             }
 
             if (string.IsNullOrWhiteSpace(zipUrl))
-                return Result<string>.Failure("Could not find Windows AMD64 portable ZIP in latest Sunshine release.", "SUNSHINE_ASSET_NOT_FOUND");
+                return Result<string>.Failure("Could not find Windows AMD64 ZIP (portable/lite) in latest Sunshine release.", "SUNSHINE_ASSET_NOT_FOUND");
 
             var tempZip = Path.Combine(Path.GetTempPath(), $"twinseat-{zipName}");
             progress?.Report((15, $"Downloading {zipName}..."));

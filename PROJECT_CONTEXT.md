@@ -28,7 +28,7 @@
 - [x] Добавить GitHub Releases автообновление (`SHA-256` проверка + self-swap + `.github/workflows/release.yml`)
 - [x] Прогнать `dotnet test` (7/7 пройдено) и собрать single-file `TwinSeat.exe` (~49.7 МБ)
 - [x] Подключить GitHub-репозиторий (`https://github.com/Nuttme11/TwinSeat`), запушить `main` и тег `v0.1.0`
-- [x] Выпустить релиз `v0.3.4` (run `52797401560`): точный `InterfaceIsIUnknown` vtable для `IMsRdpExtendedSettings.ConnectToChildSession` (фикс `0x8000FFFF` / `E_UNEXPECTED`) + проверка `get_Property` перед `Connect()`
+- [x] Выпустить релиз `v0.3.5` (run `52799202438`): выбор стрим-бэкенда Seat 2 (`SUNSHINE PORTABLE` / `APOLLO УСТАНОВЛЕННЫЙ` с автопоиском / `СВОЙ .EXE` через диалог), отдельный конфиг без вмешательства в основной Apollo
 - [ ] Прогнать smoke-чеклист на хост-ПК (Win 11 Pro + RTX 3070 + портативный Sunshine + Moonlight/Tailscale + тест античитов)
 
 ## Ключевые решения и правила

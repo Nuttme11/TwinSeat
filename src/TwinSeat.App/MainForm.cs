@@ -400,7 +400,14 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                     break;
 
                 case "openSunshineUi":
-                    WindowsSystemTools.OpenUrl($"https://localhost:{_activePorts.WebUiPort}");
+                    await OpenSunshineWebUiAsync();
+                    break;
+
+                case "openPrimaryApolloUi":
+                    if (_cachedPrimaryHostPort.HasValue)
+                        WindowsSystemTools.OpenUrl($"https://localhost:{_cachedPrimaryHostPort.Value + 1}");
+                    else
+                        await SendToastAsync("PRIMARY APOLLO UI NOT DETECTED");
                     break;
 
                 case "openLogsFolder":
@@ -740,7 +747,76 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
         await ExitAppAsync();
     }
 
-    private void OpenSunshineWebUi() => WindowsSystemTools.OpenUrl($"https://localhost:{_activePorts.WebUiPort}");
+    private async Task OpenSunshineWebUiAsync()
+    {
+        var port = _activePorts.WebUiPort;
+        var reachable = await ProbeTcpPortAsync("127.0.0.1", port, 800);
+        if (!reachable)
+        {
+            // Give the Seat 2 backend a brief grace window if it is still booting
+            _logger.Warn($"PIN UI port {port} is not listening yet. Checking Seat 2 backend...");
+            await SendToastAsync($"ПОРТ :{port} ЕЩЁ НЕ ОТВЕЧАЕТ — ПРОВЕРЯЮ БЭКЕНД...");
+            for (var i = 0; i < 3; i++)
+            {
+                await Task.Delay(700);
+                if (await ProbeTcpPortAsync("127.0.0.1", port, 700))
+                {
+                    reachable = true;
+                    break;
+                }
+            }
+        }
+
+        if (reachable)
+        {
+            WindowsSystemTools.OpenUrl($"https://localhost:{port}");
+            return;
+        }
+
+        // Never dump the user into Chrome's broken "Can't reach this page" screen!
+        var tail = ReadSunshineLogTail(3);
+        var reason = !IsSunshineInstalled()
+            ? "Бэкенд (Sunshine/Apollo) не установлен. Нажми «СКАЧАТЬ SUNSHINE» или выбери установленный Apollo."
+            : string.IsNullOrWhiteSpace(tail)
+                ? $"Sunshine/Apollo ещё не слушает порт {port}. Нажми {{ START SEAT_2 }} и дождись 100% (проверь [06] ЛОГИ)."
+                : $"Порт {port} недоступен. Лог: {tail}";
+
+        SetError(reason);
+        await SendToastAsync($"WEB-UI :{port} НЕ ЗАПУЩЕН — СМ. ОШИБКУ/ЛОГИ");
+        _ = PushStatusAsync();
+    }
+
+    private static async Task<bool> ProbeTcpPortAsync(string host, int port, int timeoutMs)
+    {
+        try
+        {
+            using var client = new System.Net.Sockets.TcpClient();
+            using var cts = new CancellationTokenSource(timeoutMs);
+            await client.ConnectAsync(host, port, cts.Token).ConfigureAwait(false);
+            return client.Connected;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string ReadSunshineLogTail(int maxLines)
+    {
+        try
+        {
+            var path = Path.Combine(TwinSeatPaths.LogsDir, "sunshine-seat2.log");
+            if (!File.Exists(path)) return "";
+            var lines = File.ReadAllLines(path);
+            return string.Join(" | ", lines.TakeLast(maxLines));
+        }
+        catch
+        {
+            return "";
+        }
+    }
+
+    private void OpenSunshineWebUi() => _ = OpenSunshineWebUiAsync();
 
     private void CopyMoonlightAddress()
     {
@@ -804,6 +880,7 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                         _isolationProvider.BuildArguments(p, TwinSeatPaths.ProfilesRootDir));
                 }).ToList();
 
+                var webUiReachable = await ProbeTcpPortAsync("127.0.0.1", _activePorts.WebUiPort, 250);
                 return new RuntimeStatusSnapshot(
                     AppVersion: Program.CurrentVersion,
                     OsDescription: WindowsChildSessionManager.GetWindowsEditionSummary(),
@@ -820,7 +897,8 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                     BackendMode: _config.BackendMode,
                     DetectedApolloExePath: detectedApolloExe,
                     ActiveBackendExePath: activeBackendExe,
-                    IsSunshineRunning: _seatSunshineReportedRunning || _sunshine.IsRunning,
+                    IsSunshineRunning: _seatSunshineReportedRunning || _sunshine.IsRunning || webUiReachable,
+                    IsWebUiReachable: webUiReachable,
                     IsApolloDetected: _cachedPrimaryHostPort.HasValue,
                     PrimaryHostPort: _cachedPrimaryHostPort,
                     IsPipeConnected: _pipeServer.IsConnected,

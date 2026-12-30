@@ -89,7 +89,8 @@ public sealed class SunshineHostManager : IStreamingHostManager
             Directory.CreateDirectory(configDir);
 
             var confPath = Path.Combine(configDir, "sunshine.conf");
-            var content = SunshineConfigGenerator.Generate(config, ports, bindIp);
+            var isolatedConfig = config with { SunshineDirectory = configDir };
+            var content = SunshineConfigGenerator.Generate(isolatedConfig, ports, bindIp);
             await File.WriteAllTextAsync(confPath, content, ct).ConfigureAwait(false);
             return Result<string>.Success(confPath);
         }

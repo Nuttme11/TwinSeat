@@ -800,7 +800,25 @@
       const addr = `${activeIp}:${s.activeBasePort}`;
       document.getElementById("heroPortTag").textContent = `SUNSHINE :${s.activeBasePort}`;
       document.getElementById("moonlightAddrCode").textContent = addr;
-      document.getElementById("webUiUrlText").textContent = `https://localhost:${s.webUiPort}`;
+      // Reflect REAL Web-UI liveness on PIN UI buttons (never open broken page blindly)
+      const pinBtn = document.getElementById("openPinUiBtn");
+      const pinNetBtn = document.getElementById("openPinNetBtn");
+      const webUiText = document.getElementById("webUiUrlText");
+      if (s.isWebUiReachable) {
+        pinBtn.textContent = "PIN UI [LIVE]";
+        pinBtn.style.borderColor = "var(--ts-lime)";
+        pinBtn.style.color = "var(--ts-lime)";
+        pinNetBtn.textContent = "WEB-UI PIN [LIVE]";
+        webUiText.textContent = `https://localhost:${s.webUiPort} [ONLINE]`;
+        webUiText.style.color = "var(--ts-lime)";
+      } else {
+        pinBtn.textContent = "PIN UI [OFFLINE]";
+        pinBtn.style.borderColor = "";
+        pinBtn.style.color = "";
+        pinNetBtn.textContent = "WEB-UI PIN [OFF]";
+        webUiText.textContent = `https://localhost:${s.webUiPort} [WAITING — ЗАПУСТИ SEAT_2]`;
+        webUiText.style.color = "#ffd166";
+      }
       document.getElementById("netTcpRow").textContent = `${s.httpsPort}, ${s.activeBasePort}, ${s.webUiPort}, ${s.rtspPort}`;
       document.getElementById("netUdpRow").textContent = `${s.videoUdpPort}, ${s.controlUdpPort}, ${s.audioUdpPort}`;
       document.getElementById("netIpsRow").textContent = `${s.localLanIp || "—"} / ${s.tailscaleIp || "No Tailscale"}`;

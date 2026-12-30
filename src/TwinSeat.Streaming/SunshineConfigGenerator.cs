@@ -25,6 +25,13 @@ public static class SunshineConfigGenerator
         sb.AppendLine("fec_percentage = 20");
         sb.AppendLine("channels = 2");
 
+        // Keep Seat 2's state & credentials isolated from any primary Apollo/Sunshine install
+        if (!string.IsNullOrWhiteSpace(config.SunshineDirectory))
+        {
+            sb.AppendLine($"file_state = {Path.Combine(config.SunshineDirectory, "sunshine_state.json")}");
+            sb.AppendLine($"credentials_file = {Path.Combine(config.SunshineDirectory, "sunshine_credentials.json")}");
+        }
+
         // Only specify audio_sink if the user explicitly configured one;
         // omitting it lets Sunshine automatically capture Seat 2's session-default playback device.
         if (!string.IsNullOrWhiteSpace(config.PreferredAudioSink))

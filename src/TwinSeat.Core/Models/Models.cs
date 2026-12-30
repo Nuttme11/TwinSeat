@@ -155,6 +155,7 @@ public sealed record RuntimeStatusSnapshot(
     string? DetectedApolloExePath,
     string? ActiveBackendExePath,
     bool IsSunshineRunning,
+    bool IsWebUiReachable,
     bool IsApolloDetected,
     int? PrimaryHostPort,
     bool IsPipeConnected,

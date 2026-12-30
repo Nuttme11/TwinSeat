@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360" shape-rendering="crispEdges">
+  <defs>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M 48 0 L 0 0 0 48" fill="none" stroke="#b5ff7c" stroke-opacity="0.08" stroke-width="1"/>
+    </pattern>
+    <pattern id="dither" width="24" height="24" patternUnits="userSpaceOnUse">
+      <rect x="0" y="0" width="12" height="12" fill="#181c1a"/>
+      <rect x="12" y="12" width="12" height="12" fill="#141816"/>
+    </pattern>
+    <clipPath id="earthClip">
+      <circle cx="930" cy="340" r="195"/>
+    </clipPath>
+  </defs>
+
+  <!-- Outer Acid Lime Frame -->
+  <rect width="1200" height="360" fill="#b5ff7c"/>
+  <!-- Inner Obsidian Window -->
+  <rect x="14" y="14" width="1172" height="332" fill="#111313" stroke="#060707" stroke-width="4"/>
+  <!-- Subtle Dither + Grid -->
+  <rect x="16" y="16" width="1168" height="110" fill="url(#dither)" opacity="0.55"/>
+  <rect x="16" y="16" width="1168" height="328" fill="url(#grid)"/>
+
+  <!-- Pixel-art Earth peeking from bottom-right -->
+  <g clip-path="url(#earthClip)">
+    <circle cx="930" cy="340" r="195" fill="#12314e"/>
+    <!-- Ocean highlights -->
+    <rect x="750" y="170" width="180" height="140" fill="#1a4f78"/>
+    <rect x="810" y="190" width="160" height="90" fill="#2b79ad"/>
+    <rect x="850" y="210" width="90" height="50" fill="#57a8d4"/>
+    <!-- Continents (pixel chunks) -->
+    <rect x="780" y="220" width="56" height="44" fill="#27592c"/>
+    <rect x="796" y="200" width="76" height="48" fill="#549e46"/>
+    <rect x="820" y="188" width="52" height="28" fill="#8fd46a"/>
+    <rect x="844" y="192" width="20" height="16" fill="#d8cfa6"/>
+    <rect x="916" y="216" width="84" height="56" fill="#27592c"/>
+    <rect x="932" y="196" width="96" height="52" fill="#549e46"/>
+    <rect x="960" y="184" width="60" height="32" fill="#8fd46a"/>
+    <rect x="996" y="232" width="44" height="36" fill="#d8cfa6"/>
+    <rect x="860" y="276" width="72" height="52" fill="#549e46"/>
+    <rect x="880" y="292" width="40" height="24" fill="#8fd46a"/>
+    <!-- Pixel clouds -->
+    <rect x="848" y="168" width="64" height="12" fill="#e7efe8"/>
+    <rect x="864" y="156" width="36" height="12" fill="#e7efe8"/>
+    <rect x="944" y="256" width="56" height="12" fill="#d5e4e8"/>
+    <rect x="768" y="280" width="48" height="12" fill="#e7efe8"/>
+    <!-- Rim pixel highlight -->
+    <circle cx="930" cy="340" r="194" fill="none" stroke="#d9d4b4" stroke-width="4" opacity="0.65"/>
+  </g>
+
+  <!-- Orbiting Tailscale Satellite -->
+  <rect x="720" y="152" width="12" height="12" fill="#b5ff7c"/>
+  <rect x="708" y="156" width="8" height="4" fill="#b5ff7c" opacity="0.5"/>
+  <rect x="736" y="156" width="8" height="4" fill="#b5ff7c" opacity="0.5"/>
+  <rect x="1080" y="112" width="18" height="6" fill="#67d8ff" opacity="0.55"/>
+  <rect x="640" y="92" width="28" height="6" fill="#b5ff7c" opacity="0.35"/>
+
+  <!-- Top Editorial Bar -->
+  <line x1="16" y1="62" x2="1184" y2="62" stroke="#b5ff7c" stroke-opacity="0.6" stroke-width="1"/>
+  <rect x="44" y="31" width="16" height="14" fill="none" stroke="#b5ff7c" stroke-width="2"/>
+  <rect x="52" y="38" width="16" height="14" fill="#111313" stroke="#b5ff7c" stroke-width="2"/>
+  <rect x="60" y="43" width="4" height="4" fill="#67d8ff"/>
+  <text x="82" y="45" fill="#f1f6f1" font-family="ui-monospace, Consolas, monospace" font-size="14" font-weight="700" letter-spacing="2">TWINSEAT.EXE   × × ×</text>
+  <text x="1152" y="45" text-anchor="end" fill="#b5ff7c" font-family="ui-monospace, Consolas, monospace" font-size="13" font-weight="700" letter-spacing="1.5">WIN 11 PRO // RTX 3070 // MOONLIGHT</text>
+
+  <!-- Main Pixel Title -->
+  <text x="44" y="168" fill="#f1f6f1" font-family="ui-monospace, Consolas, monospace" font-size="76" font-weight="900" letter-spacing="4">TWINSEAT<tspan fill="#b5ff7c">/02</tspan></text>
+
+  <!-- Subtitle & Bracketed Badge -->
+  <text x="46" y="212" fill="#939e96" font-family="ui-monospace, Consolas, monospace" font-size="18" font-weight="700" letter-spacing="1.5">DUAL-SEAT REMOTE GAMING &amp; WORK ON ONE WINDOWS 11 PRO PC</text>
+
+  <!-- Bracketed CTA Chips -->
+  <rect x="46" y="242" width="234" height="42" fill="#b5ff7c" fill-opacity="0.1" stroke="#b5ff7c" stroke-width="2"/>
+  <text x="163" y="268" text-anchor="middle" fill="#b5ff7c" font-family="ui-monospace, Consolas, monospace" font-size="15" font-weight="700" letter-spacing="1.5">{ CHILD SESSION }</text>
+
+  <rect x="296" y="242" width="214" height="42" fill="#67d8ff" fill-opacity="0.08" stroke="#67d8ff" stroke-width="2"/>
+  <text x="403" y="268" text-anchor="middle" fill="#67d8ff" font-family="ui-monospace, Consolas, monospace" font-size="15" font-weight="700" letter-spacing="1.5">{ TAILSCALE VPN }</text>
+
+  <rect x="526" y="242" width="188" height="42" fill="#181b1a" stroke="#2f3832" stroke-width="2"/>
+  <text x="620" y="268" text-anchor="middle" fill="#f1f6f1" font-family="ui-monospace, Consolas, monospace" font-size="15" font-weight="700" letter-spacing="1.5">{ .NET 10 }</text>
+
+  <!-- Bottom Meta Bar -->
+  <line x1="16" y1="312" x2="1184" y2="312" stroke="#252b27" stroke-width="1"/>
+  <text x="46" y="334" fill="#939e96" font-family="ui-monospace, Consolas, monospace" font-size="12" letter-spacing="1.5">NO VM • NO TERMSRV.DLL PATCH • ISOLATED INPUT &amp; AUDIO • SHA-256 AUTO-UPDATE</text>
+  <text x="1152" y="334" text-anchor="end" fill="#b5ff7c" font-family="ui-monospace, Consolas, monospace" font-size="12" font-weight="700" letter-spacing="1.5">SYS_STATUS: NOMINAL █</text>
+</svg>

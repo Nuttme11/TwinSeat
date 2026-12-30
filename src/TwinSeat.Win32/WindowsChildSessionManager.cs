@@ -236,8 +236,8 @@ public sealed partial class WindowsChildSessionManager : ISessionManager, IDispo
         {
             try
             {
-                log?.Invoke("Создание скрытого окна MsTscAx (ConnectToChildSession)...");
-                var form = new Form
+                log?.Invoke("Создание скрытого click-through окна MsTscAx (ConnectToChildSession)...");
+                var form = new NonBlockingRdpHostForm
                 {
                     Text = "TwinSeat-ChildHost",
                     FormBorderStyle = FormBorderStyle.None,
@@ -291,6 +291,11 @@ public sealed partial class WindowsChildSessionManager : ISessionManager, IDispo
                             adv.RedirectSmartCards = false;
                             adv.DisplayConnectionBar = false;
                             adv.SmartSizing = true;
+
+                            // Never steal keyboard/mouse input or Win/Alt+Tab hooks from Seat 1!
+                            try { adv.GrabFocusOnConnect = false; } catch { }
+                            try { adv.KeyboardHookMode = 0; } catch { }
+                            try { adv.EnableWindowsKey = 0; } catch { }
                         }
                         catch (Exception advEx)
                         {
@@ -424,5 +429,49 @@ public sealed partial class WindowsChildSessionManager : ISessionManager, IDispo
     private sealed class AxRdpHost(string clsid) : AxHost(clsid)
     {
         public object GetActiveX() => GetOcx() ?? throw new InvalidOperationException("MsTscAx OCX instance is null.");
+    }
+
+    /// <summary>
+    /// Keeps the loopback Child Session ActiveX control alive for DWM/Sunshine rendering
+    /// while remaining 100% click-through and focus-proof so Seat 1's mouse and keyboard
+    /// are never blocked or hijacked.
+    /// </summary>
+    private sealed class NonBlockingRdpHostForm : Form
+    {
+        private const int WsExToolWindow = 0x00000080;
+        private const int WsExNoActivate = 0x08000000;
+        private const int WsExTransparent = 0x00000020;
+        private const int WsExLayered = 0x00080000;
+        private const int WmMouseActivate = 0x0021;
+        private const int WmNcHitTest = 0x0084;
+        private const int MaNoActivate = 3;
+        private const int HtTransparent = -1;
+
+        protected override bool ShowWithoutActivation => true;
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var cp = base.CreateParams;
+                cp.ExStyle |= WsExToolWindow | WsExNoActivate | WsExTransparent | WsExLayered;
+                return cp;
+            }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WmMouseActivate)
+            {
+                m.Result = (IntPtr)MaNoActivate;
+                return;
+            }
+            if (m.Msg == WmNcHitTest)
+            {
+                m.Result = (IntPtr)HtTransparent;
+                return;
+            }
+            base.WndProc(ref m);
+        }
     }
 }

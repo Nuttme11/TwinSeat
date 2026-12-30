@@ -25,6 +25,9 @@ public static class SunshineConfigGenerator
         sb.AppendLine("min_log_level = info");
         sb.AppendLine("fec_percentage = 20");
         sb.AppendLine("channels = 2");
+        sb.AppendLine("keyboard = enabled");
+        sb.AppendLine("mouse = enabled");
+        sb.AppendLine("controller = enabled");
 
         // Fully isolate EVERY mutable file so a second Apollo/Sunshine instance never collides
         // with Seat 1 or fails writing into Program Files.

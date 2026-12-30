@@ -116,6 +116,9 @@ public sealed class CoreAndServicesTests
         Assert.Contains(@"log_path = C:\Seat2\sunshine.log", isolated);
         Assert.Contains(@"pkey = C:\Seat2\sunshine.key", isolated);
         Assert.Contains(@"cert = C:\Seat2\sunshine.cert", isolated);
+        Assert.Contains("keyboard = enabled", isolated);
+        Assert.Contains("mouse = enabled", isolated);
+        Assert.Contains("controller = enabled", isolated);
     }
 
     [Fact]

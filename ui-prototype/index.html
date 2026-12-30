@@ -1,0 +1,1407 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TwinSeat/02 — Pixel Brutalist UI + Settings</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --ts-bg: #111313;
+      --ts-card-rgb: 24, 27, 26;
+      --ts-card-alpha: 0.84;
+      --ts-card-blur: 6px;
+      --ts-bg-dim: 0.12;
+      --ts-border: #2f3832;
+      --ts-lime: #b5ff7c;
+      --ts-lime-rgb: 181, 255, 124;
+      --ts-ink: #f1f6f1;
+      --ts-muted: #939e96;
+      --ts-warn: #ffd166;
+      --ts-cyan: #67d8ff;
+      --ts-frame-bg: #b5ff7c;
+      --ts-frame-ink: #111313;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--ts-frame-bg);
+      color: var(--ts-ink);
+      font-family: ui-monospace, "Cascadia Mono", "JetBrains Mono", Consolas, "Courier New", monospace;
+      transition: background-color 180ms steps(3);
+    }
+
+    .ts-scanlines {
+      background-image: repeating-linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.14) 0px,
+        rgba(0, 0, 0, 0.14) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      pointer-events: none;
+    }
+
+    .ts-grid-overlay {
+      background-image:
+        linear-gradient(to right, rgba(var(--ts-lime-rgb), 0.065) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(var(--ts-lime-rgb), 0.065) 1px, transparent 1px);
+      background-size: 64px 64px;
+      pointer-events: none;
+    }
+
+    .ts-dim-overlay {
+      background: rgba(8, 10, 10, var(--ts-bg-dim));
+      pointer-events: none;
+      transition: background 120ms linear;
+    }
+
+    .ts-card {
+      background: rgba(var(--ts-card-rgb), var(--ts-card-alpha));
+      border: 1px solid var(--ts-border);
+      backdrop-filter: blur(var(--ts-card-blur));
+      -webkit-backdrop-filter: blur(var(--ts-card-blur));
+      position: relative;
+      transition: border-color 120ms steps(2), background 120ms linear;
+    }
+
+    .ts-card:hover {
+      border-color: rgba(var(--ts-lime-rgb), 0.6);
+    }
+
+    .ts-card::before,
+    .ts-card::after {
+      content: "";
+      position: absolute;
+      width: 6px;
+      height: 6px;
+      border-color: var(--ts-lime);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 100ms steps(2);
+    }
+    .ts-card::before {
+      top: -1px; left: -1px;
+      border-top: 2px solid var(--ts-lime);
+      border-left: 2px solid var(--ts-lime);
+    }
+    .ts-card::after {
+      bottom: -1px; right: -1px;
+      border-bottom: 2px solid var(--ts-lime);
+      border-right: 2px solid var(--ts-lime);
+    }
+    .ts-card:hover::before,
+    .ts-card:hover::after,
+    .ts-card-active::before,
+    .ts-card-active::after {
+      opacity: 1;
+    }
+    .ts-card-active {
+      border-color: rgba(var(--ts-lime-rgb), 0.7);
+    }
+
+    .ts-brace-btn {
+      color: var(--ts-lime);
+      background: rgba(var(--ts-lime-rgb), 0.08);
+      border: 1px solid rgba(var(--ts-lime-rgb), 0.42);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 100ms steps(2), color 100ms steps(2), border-color 100ms steps(2), box-shadow 100ms steps(2);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .ts-brace-btn:hover {
+      background: var(--ts-lime);
+      color: #0e110e;
+      border-color: var(--ts-lime);
+      box-shadow: 3px 3px 0 0 rgba(var(--ts-lime-rgb), 0.28);
+    }
+    .ts-brace-btn .b-l,
+    .ts-brace-btn .b-r {
+      display: inline-block;
+      transition: transform 110ms steps(2);
+    }
+    .ts-brace-btn:hover .b-l { transform: translateX(-3px); }
+    .ts-brace-btn:hover .b-r { transform: translateX(3px); }
+
+    .ts-ghost-btn {
+      color: var(--ts-ink);
+      background: rgba(17, 19, 19, 0.85);
+      border: 1px solid var(--ts-border);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      transition: border-color 100ms steps(2), color 100ms steps(2), background 100ms steps(2);
+    }
+    .ts-ghost-btn:hover {
+      border-color: var(--ts-lime);
+      color: var(--ts-lime);
+      background: rgba(var(--ts-lime-rgb), 0.09);
+    }
+
+    @keyframes pixelBlink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0.15; }
+    }
+    @keyframes pixelFloat {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-2px); }
+    }
+    @keyframes pixelPopIn {
+      0% { opacity: 0; transform: translateY(6px); filter: contrast(1.35); }
+      50% { opacity: 0.75; transform: translateY(2px); }
+      100% { opacity: 1; transform: translateY(0); filter: contrast(1); }
+    }
+    @keyframes packetSlide {
+      0% { background-position: 0 0; }
+      100% { background-position: 24px 0; }
+    }
+    @keyframes marqueePulse {
+      0%, 49% { transform: scaleX(1); opacity: 1; }
+      50%, 100% { transform: scaleX(0.95); opacity: 0.75; }
+    }
+
+    .ts-blink { animation: pixelBlink 1s steps(2) infinite; }
+    .ts-blink-fast { animation: pixelBlink 0.55s steps(2) infinite; }
+    .ts-float { animation: pixelFloat 2.4s steps(4) infinite; }
+    .ts-panel-enter { animation: pixelPopIn 220ms steps(4) both; }
+
+    body.no-anim .ts-blink,
+    body.no-anim .ts-blink-fast,
+    body.no-anim .ts-float,
+    body.no-anim .ts-pixel-pipe,
+    body.no-anim .ts-panel-enter {
+      animation: none !important;
+    }
+
+    .ts-pixel-pipe {
+      height: 2px;
+      background-image: repeating-linear-gradient(
+        to right,
+        var(--ts-lime) 0px,
+        var(--ts-lime) 6px,
+        transparent 6px,
+        transparent 12px
+      );
+      background-size: 24px 2px;
+      animation: packetSlide 0.9s steps(6) infinite;
+    }
+
+    .ts-seg-row {
+      display: grid;
+      grid-template-columns: repeat(16, 1fr);
+      gap: 3px;
+    }
+    .ts-seg {
+      height: 10px;
+      background: #232825;
+      border: 1px solid #2e3530;
+      transition: background 120ms steps(2), border-color 120ms steps(2);
+    }
+    .ts-seg.on-accent {
+      background: var(--ts-lime);
+      border-color: var(--ts-lime);
+      box-shadow: 0 0 6px rgba(var(--ts-lime-rgb), 0.25);
+    }
+    .ts-seg.on-cyan {
+      background: var(--ts-cyan);
+      border-color: var(--ts-cyan);
+    }
+    .ts-seg.on-warn {
+      background: var(--ts-warn);
+      border-color: var(--ts-warn);
+      animation: marqueePulse 0.7s steps(2) infinite;
+    }
+
+    /* Pixel-styled range sliders */
+    input[type="range"].ts-range {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 8px;
+      background: #232825;
+      border: 1px solid #2f3832;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"].ts-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 18px;
+      background: var(--ts-lime);
+      border: 2px solid #0b0d0d;
+      cursor: pointer;
+    }
+    input[type="range"].ts-range::-moz-range-thumb {
+      width: 14px;
+      height: 18px;
+      background: var(--ts-lime);
+      border: 2px solid #0b0d0d;
+      border-radius: 0;
+      cursor: pointer;
+    }
+
+    .ts-select {
+      background: #101212;
+      color: var(--ts-lime);
+      border: 1px solid var(--ts-border);
+      padding: 6px 10px;
+      font-size: 12px;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+    .ts-select:focus {
+      outline: none;
+      border-color: var(--ts-lime);
+    }
+
+    .ts-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      border: 1px solid var(--ts-border);
+      background: #101212;
+      color: var(--ts-muted);
+      cursor: pointer;
+      transition: all 100ms steps(2);
+    }
+    .ts-switch.is-on {
+      border-color: var(--ts-lime);
+      color: var(--ts-lime);
+      background: rgba(var(--ts-lime-rgb), 0.1);
+    }
+    .ts-switch .sq {
+      width: 8px;
+      height: 8px;
+      background: currentColor;
+      display: inline-block;
+    }
+
+    .ts-swatch {
+      width: 28px;
+      height: 28px;
+      border: 2px solid #2f3832;
+      cursor: pointer;
+      transition: transform 90ms steps(2), border-color 90ms steps(2);
+    }
+    .ts-swatch:hover { transform: scale(1.08); }
+    .ts-swatch.is-active {
+      border-color: #f1f6f1;
+      box-shadow: 0 0 0 2px #111313, 0 0 0 4px var(--ts-lime);
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #101212; }
+    ::-webkit-scrollbar-thumb { background: #313a34; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--ts-lime); }
+  </style>
+</head>
+<body class="p-3 sm:p-5">
+
+  <div class="max-w-6xl mx-auto space-y-3">
+
+    <!-- Showcase top strip -->
+    <div id="frameStripTop" class="flex flex-wrap items-center justify-between gap-2 text-xs font-bold uppercase tracking-wider px-1" style="color: var(--ts-frame-ink);">
+      <div class="flex items-center gap-2 flex-wrap">
+        <span>TWINSEAT/02</span>
+        <span>× × ×</span>
+        <span class="px-2 py-0.5 bg-[#111313]" style="color: var(--ts-lime);" data-i18n="badge">PIXEL EDITION • LIVE UI</span>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <div class="flex items-center bg-[#111313] p-0.5 gap-0.5 border border-[#111313]">
+          <button data-scenario="idle" type="button" class="scenario-btn px-2 py-1 text-xs cursor-pointer transition uppercase" data-i18n="scenIdle">Простой</button>
+          <button data-scenario="workgame" type="button" class="scenario-btn px-2 py-1 text-xs cursor-pointer transition uppercase" data-i18n="scenWorkGame">Работа+Игра</button>
+          <button data-scenario="twogames" type="button" class="scenario-btn px-2 py-1 text-xs cursor-pointer transition uppercase" data-i18n="scenTwoGames">2 игры</button>
+        </div>
+        <button id="toggleTrayBtn" type="button" class="px-2.5 py-1 bg-[#111313] hover:bg-[#1e2420] border border-[#111313] cursor-pointer uppercase" style="color: var(--ts-lime);" data-i18n="trayBtn">[ТРЕЙ]</button>
+      </div>
+    </div>
+
+    <!-- Main App Frame -->
+    <div class="relative bg-[#111313] border-4 border-[#060707] shadow-[10px_10px_0_0_rgba(0,0,0,0.35)] overflow-hidden">
+
+      <!-- Animated Pixel Canvas Background -->
+      <canvas id="pixelBg" class="absolute inset-0 w-full h-full pointer-events-none" style="image-rendering: pixelated; image-rendering: crisp-edges;"></canvas>
+      <!-- Dynamic dimmer scrim -->
+      <div id="dimOverlay" class="absolute inset-0 ts-dim-overlay"></div>
+      <!-- Grid & CRT Scanlines -->
+      <div id="gridOverlay" class="absolute inset-0 ts-grid-overlay"></div>
+      <div id="scanOverlay" class="absolute inset-0 ts-scanlines"></div>
+
+      <!-- Foreground UI -->
+      <div class="relative z-10 flex flex-col">
+
+        <!-- TOP BAR -->
+        <header class="px-4 sm:px-6 pt-3 pb-2.5 border-b border-[var(--ts-lime)]/60 bg-[#111313]/75 backdrop-blur-sm flex flex-wrap items-center justify-between gap-3 text-xs uppercase tracking-wider">
+          <div class="flex items-center gap-3 min-w-0">
+            <svg id="brandIcon" class="w-5 h-5 shrink-0 ts-float" viewBox="0 0 16 16" shape-rendering="crispEdges">
+              <rect x="1" y="2" width="8" height="7" fill="none" stroke="var(--ts-lime)" stroke-width="1.5"/>
+              <rect x="3" y="4" width="2" height="2" fill="var(--ts-lime)"/>
+              <rect x="7" y="7" width="8" height="7" fill="#111313" stroke="var(--ts-lime)" stroke-width="1.5"/>
+              <rect x="11" y="10" width="2" height="2" fill="#67d8ff"/>
+            </svg>
+            <span class="text-[#f1f6f1] font-bold">TWINSEAT.EXE</span>
+            <span class="hidden sm:inline" style="color: var(--ts-lime);">× × ×</span>
+            <span class="hidden md:inline-flex items-center gap-1.5" style="color: var(--ts-lime);">
+              <span class="w-2 h-2 ts-blink inline-block" style="background: var(--ts-lime);"></span>
+              TAILSCALE: 100.82.14.27
+            </span>
+          </div>
+
+          <div class="flex items-center gap-4 text-[#939e96]">
+            <span class="hidden sm:inline">WIN 11 PRO // RTX 3070</span>
+            <div class="flex items-center gap-3" aria-hidden="true"><span>_</span><span>□</span><span>×</span></div>
+          </div>
+        </header>
+
+        <!-- GIANT PIXEL DISPLAY HERO -->
+        <div class="px-4 sm:px-6 pt-4 pb-3 border-b border-[#252b27] bg-[#111313]/30 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div class="min-w-0">
+            <div class="overflow-x-auto">
+              <svg id="heroWordmark" viewBox="0 0 380 32" class="h-8 sm:h-11 w-auto block" shape-rendering="crispEdges" role="img" aria-label="TWINSEAT/02"></svg>
+            </div>
+            <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#939e96] uppercase">
+              <span style="color: var(--ts-lime);" data-i18n="heroTag1">DUAL-SEAT REMOTE DECK</span>
+              <span data-i18n="heroTag2">CHILD SESSION + SUNSHINE :48989</span>
+              <span class="hidden sm:inline text-[#67d8ff]" data-i18n="heroTag3">BARE-METAL ANTICHEAT</span>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button" data-copy="100.82.14.27:48989" class="copy-btn ts-brace-btn px-3.5 py-2 text-xs font-bold">
+              <span class="b-l">{</span><span data-i18n="copyMoonlight">COPY MOONLIGHT</span><span class="b-r">}</span>
+            </button>
+            <button id="autostartBtn" type="button" class="ts-ghost-btn px-3 py-2 text-xs font-bold flex items-center gap-2">
+              <span id="autoSquare" class="w-2 h-2 inline-block" style="background: var(--ts-lime);"></span>
+              <span id="autoLabel">AUTOSTART: ON</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- NAVIGATION TABS -->
+        <nav class="px-4 sm:px-6 py-2 border-b border-[#252b27] bg-[#111313]/75 flex items-center gap-2 overflow-x-auto">
+          <button data-tab="overview" type="button" class="nav-btn px-3 py-1.5 text-xs uppercase tracking-wider font-bold whitespace-nowrap cursor-pointer transition border"></button>
+          <button data-tab="profiles" type="button" class="nav-btn px-3 py-1.5 text-xs uppercase tracking-wider font-bold whitespace-nowrap cursor-pointer transition border"></button>
+          <button data-tab="network" type="button" class="nav-btn px-3 py-1.5 text-xs uppercase tracking-wider font-bold whitespace-nowrap cursor-pointer transition border"></button>
+          <button data-tab="wizard" type="button" class="nav-btn px-3 py-1.5 text-xs uppercase tracking-wider font-bold whitespace-nowrap cursor-pointer transition border"></button>
+          <button data-tab="settings" type="button" class="nav-btn px-3 py-1.5 text-xs uppercase tracking-wider font-bold whitespace-nowrap cursor-pointer transition border"></button>
+          <div class="flex-1 min-w-2"></div>
+          <button id="rollbackBtn" type="button" class="text-xs text-[#939e96] hover:text-[#ffd166] uppercase tracking-wider whitespace-nowrap cursor-pointer px-2 py-1" data-i18n="rollbackShort">
+            [ОТКАТ DWM]
+          </button>
+        </nav>
+
+        <!-- MAIN PANELS -->
+        <main class="p-4 sm:p-6 min-w-0 space-y-4">
+
+          <!-- PANEL 1: OVERVIEW -->
+          <section data-panel="overview" class="space-y-4">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <!-- Seat 1 -->
+              <article class="ts-card lg:col-span-5 p-4 space-y-3">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex items-center gap-2.5">
+                    <svg class="w-5 h-5 shrink-0" viewBox="0 0 12 12" shape-rendering="crispEdges">
+                      <rect x="1" y="2" width="10" height="7" fill="var(--ts-lime)"/>
+                      <rect x="2" y="3" width="8" height="5" fill="#181b1a"/>
+                      <rect x="5" y="9" width="2" height="1" fill="var(--ts-lime)"/>
+                      <rect x="3" y="10" width="6" height="1" fill="var(--ts-lime)"/>
+                    </svg>
+                    <h2 class="text-sm font-bold uppercase tracking-wide scramble-title" data-i18n="seat1Title">SEAT_01 // ОСНОВНОЙ ПК</h2>
+                  </div>
+                  <span class="text-xs px-1.5 py-0.5 border uppercase" style="border-color: rgba(var(--ts-lime-rgb),0.5); color: var(--ts-lime);">LIVE</span>
+                </div>
+                <div class="space-y-1.5 text-xs border-t border-[#2f3832] pt-3">
+                  <div class="flex justify-between gap-2"><span class="text-[#939e96]" data-i18n="lblHost">ХОСТ</span><span>APOLLO :47989</span></div>
+                  <div class="flex justify-between gap-2"><span class="text-[#939e96]" data-i18n="lblScreen">ЭКРАН</span><span data-i18n="seat1Screen">ФИЗИЧЕСКИЙ МОНИТОР</span></div>
+                  <div class="flex justify-between gap-2"><span class="text-[#939e96]" data-i18n="lblAudio">ЗВУК</span><span data-i18n="seat1Audio">REALTEK ДИНАМИКИ ПК</span></div>
+                  <div class="flex justify-between gap-2"><span class="text-[#939e96]" data-i18n="lblInput">ВВОД</span><span data-i18n="seat1Input">ФИЗ. МЫШЬ / КЛАВИАТУРА</span></div>
+                </div>
+                <p class="text-xs text-[#939e96] leading-relaxed pt-1 border-t border-[#252b27]" data-i18n="seat1Note">
+                  УПРАВЛЕНИЕ НЕ ПЕРЕХВАТЫВАЕТСЯ. ОСНОВНОЙ ПОЛЬЗОВАТЕЛЬ ИГРАЕТ И РАБОТАЕТ БЕЗ ПОМЕХ.
+                </p>
+              </article>
+
+              <!-- Center Pipe -->
+              <div class="hidden lg:flex lg:col-span-2 flex-col items-center justify-center gap-2 text-center px-1">
+                <div class="text-xs uppercase tracking-wider font-bold" style="color: var(--ts-lime);">PIPE</div>
+                <div class="w-full ts-pixel-pipe"></div>
+                <div class="text-xs text-[#939e96] uppercase" data-i18n="pipeMid">ISOLATED<br/>INPUT/AUDIO</div>
+                <div class="w-full ts-pixel-pipe" style="animation-direction: reverse;"></div>
+                <div class="text-xs text-[#67d8ff] uppercase" data-i18n="pipeFiles">SHARED<br/>FILES</div>
+              </div>
+
+              <!-- Seat 2 -->
+              <article class="ts-card ts-card-active lg:col-span-5 p-4 space-y-3">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex items-center gap-2.5">
+                    <svg class="w-5 h-5 shrink-0 ts-float" viewBox="0 0 12 12" shape-rendering="crispEdges">
+                      <rect x="2" y="2" width="8" height="6" fill="#67d8ff"/>
+                      <rect x="3" y="3" width="6" height="4" fill="#181b1a"/>
+                      <rect x="4" y="4" width="2" height="2" fill="var(--ts-lime)"/>
+                      <rect x="1" y="9" width="10" height="1" fill="#67d8ff"/>
+                    </svg>
+                    <h2 class="text-sm font-bold uppercase tracking-wide scramble-title">SEAT_02 // MOONLIGHT</h2>
+                  </div>
+                  <span class="text-xs px-1.5 py-0.5 border border-[#67d8ff]/60 text-[#67d8ff] uppercase">1080P/60</span>
+                </div>
+                <div class="space-y-1.5 text-xs border-t border-[#2f3832] pt-3">
+                  <div class="flex justify-between gap-2"><span class="text-[#939e96]" data-i18n="lblHost">ХОСТ</span><span style="color: var(--ts-lime);">SUNSHINE :48989</span></div>
+                  <div class="flex justify-between gap-2"><span class="text-[#939e96]" data-i18n="lblSession">СЕССИЯ</span><span id="seat2StateText">—</span></div>
+                  <div class="flex justify-between gap-2"><span class="text-[#939e96]" data-i18n="lblAudio">ЗВУК</span><span data-i18n="seat2Audio">REMOTE AUDIO (СИНК)</span></div>
+                  <div class="flex justify-between gap-2"><span class="text-[#939e96]" data-i18n="lblInput">ВВОД</span><span data-i18n="seat2Input">СВОЯ КЛАВА / МЫШЬ / ПАД</span></div>
+                </div>
+                <div class="flex flex-wrap gap-2 pt-1">
+                  <button id="restartSeat2Btn" type="button" class="ts-brace-btn flex-1 px-3 py-1.5 text-xs font-bold">
+                    <span class="b-l">{</span><span data-i18n="restartSeat2">RESTART SEAT_2</span><span class="b-r">}</span>
+                  </button>
+                  <button type="button" data-copy="100.82.14.27:48989" class="copy-btn ts-ghost-btn px-3 py-1.5 text-xs font-bold">IP:48989</button>
+                </div>
+              </article>
+            </div>
+
+            <!-- Telemetry -->
+            <article class="ts-card p-4 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#252b27] pb-2">
+                <div class="flex items-center gap-2.5">
+                  <svg class="w-4 h-4 shrink-0" viewBox="0 0 12 12" shape-rendering="crispEdges">
+                    <rect x="2" y="2" width="8" height="8" fill="var(--ts-lime)"/>
+                    <rect x="4" y="4" width="4" height="4" fill="#181b1a"/>
+                    <rect x="0" y="3" width="2" height="1" fill="var(--ts-lime)"/>
+                    <rect x="0" y="6" width="2" height="1" fill="var(--ts-lime)"/>
+                    <rect x="10" y="3" width="2" height="1" fill="var(--ts-lime)"/>
+                    <rect x="10" y="6" width="2" height="1" fill="var(--ts-lime)"/>
+                  </svg>
+                  <h3 class="text-xs font-bold uppercase tracking-wider scramble-title">TELEMETRY // RTX 3070 (8GB VRAM)</h3>
+                  <span id="vramAlert" class="hidden text-xs px-2 py-0.5 bg-[#ffd166] text-[#111313] font-bold uppercase ts-blink-fast">! VRAM LIMIT</span>
+                </div>
+                <span class="text-xs text-[#939e96] uppercase"><span data-i18n="renderAdapter">РЕНДЕР SEAT_02</span>: <strong style="color: var(--ts-lime);">DGPU RTX 3070</strong></span>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="space-y-1.5">
+                  <div class="flex justify-between text-xs"><span class="text-[#939e96]">VRAM</span><span id="vramText" class="font-bold">3.4 / 8.0 GB</span></div>
+                  <div id="vramSegs" class="ts-seg-row"></div>
+                </div>
+                <div class="space-y-1.5">
+                  <div class="flex justify-between text-xs"><span class="text-[#939e96]">GPU / 3D</span><span id="gpuText" class="font-bold">24%</span></div>
+                  <div id="gpuSegs" class="ts-seg-row"></div>
+                </div>
+                <div class="space-y-1.5">
+                  <div class="flex justify-between text-xs"><span class="text-[#939e96]">NVENC</span><span id="nvencText" class="font-bold">1 / 2 CH</span></div>
+                  <div id="nvencSegs" class="ts-seg-row"></div>
+                </div>
+              </div>
+            </article>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div class="ts-card px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <span class="text-[#939e96]" data-i18n="stripDisk">ОБЩИЙ ДИСК</span>
+                <span class="font-bold" style="color: var(--ts-lime);">SYNC: LIVE</span>
+              </div>
+              <div class="ts-card px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <span class="text-[#939e96]" data-i18n="stripAC">АНТИЧИТ</span>
+                <span class="font-bold">BARE-METAL</span>
+              </div>
+              <div class="ts-card px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <span class="text-[#939e96]">HEARTBEAT</span>
+                <span class="font-bold flex items-center gap-1.5" style="color: var(--ts-lime);">OK <span class="w-1.5 h-3 inline-block ts-blink" style="background: var(--ts-lime);"></span></span>
+              </div>
+            </div>
+          </section>
+
+          <!-- PANEL 2: PROFILES -->
+          <section data-panel="profiles" class="hidden space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-sm font-bold uppercase tracking-wider scramble-title" data-i18n="profTitle">ПРОФИЛИ И ОБЩИЕ ФАЙЛЫ</h2>
+                <p class="text-xs text-[#939e96]" data-i18n="profSub">ФАЙЛЫ ОБЩИЕ НА ОДНОМ ДИСКЕ. ПРОГРАММЫ ОТКРЫВАЮТСЯ ИЗОЛИРОВАННО.</p>
+              </div>
+              <button id="regenShortcutsBtn" type="button" class="ts-brace-btn px-3 py-1.5 text-xs font-bold">
+                <span class="b-l">{</span><span data-i18n="regenBtn">ОБНОВИТЬ ЯРЛЫКИ</span><span class="b-r">}</span>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div class="ts-card p-3 space-y-1"><div style="color: var(--ts-lime);">■ DESKTOP</div><div class="font-bold" data-i18n="fDesktop">РАБОЧИЙ СТОЛ</div><div class="text-[#939e96]" data-i18n="fShared">LIVE // ОБЩАЯ</div></div>
+              <div class="ts-card p-3 space-y-1"><div style="color: var(--ts-lime);">■ DOCUMENTS</div><div class="font-bold" data-i18n="fDocs">ДОКУМЕНТЫ</div><div class="text-[#939e96]" data-i18n="fShared">LIVE // ОБЩАЯ</div></div>
+              <div class="ts-card p-3 space-y-1"><div style="color: var(--ts-lime);">■ DOWNLOADS</div><div class="font-bold" data-i18n="fDown">ЗАГРУЗКИ</div><div class="text-[#939e96]" data-i18n="fShared">LIVE // ОБЩАЯ</div></div>
+              <div class="ts-card p-3 space-y-1"><div class="text-[#67d8ff]">■ LIBRARY</div><div class="font-bold">STEAMLIBRARY</div><div class="text-[#939e96]" data-i18n="fOneCopy">1 КОПИЯ ИГР</div></div>
+            </div>
+
+            <article class="ts-card divide-y divide-[#252b27]">
+              <div class="px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span class="font-bold uppercase" style="color: var(--ts-lime);" data-i18n="isoHeader">ИЗОЛЯЦИЯ ПРИЛОЖЕНИЙ (SEAT_02)</span>
+                <span class="text-[#939e96]">%LOCALAPPDATA%\TwinSeat\Profiles</span>
+              </div>
+              <div class="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div class="space-y-0.5"><div class="text-xs font-bold uppercase">GOOGLE CHROME</div><div class="text-xs text-[#939e96]">--user-data-dir="...\Profiles\Chrome"</div></div>
+                <select class="ts-select"><option selected>CLI-PROFILE</option><option>SANDBOXIE (V2)</option><option>NATIVE</option></select>
+              </div>
+              <div class="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div class="space-y-0.5"><div class="text-xs font-bold uppercase">MOZILLA FIREFOX</div><div class="text-xs text-[#939e96]">-P TwinSeat -no-remote</div></div>
+                <select class="ts-select"><option selected>CLI-PROFILE</option><option>SANDBOXIE (V2)</option><option>NATIVE</option></select>
+              </div>
+              <div class="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div class="space-y-0.5"><div class="text-xs font-bold uppercase">STEAM</div><div class="text-xs text-[#939e96]" data-i18n="steamSub">2-Й АККАУНТ (FAMILY) ИЛИ ОФФЛАЙН • ОБЩАЯ БИБЛИОТЕКА</div></div>
+                <select class="ts-select"><option selected>STEAM PROFILE</option><option>OFFLINE</option><option>SANDBOXIE (V2)</option></select>
+              </div>
+              <div class="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div class="space-y-0.5"><div class="text-xs font-bold uppercase" data-i18n="acGames">ИГРЫ С АНТИЧИТОМ</div><div class="text-xs text-[#939e96]">VANGUARD / EAC / BATTLEYE</div></div>
+                <span class="text-xs px-2.5 py-1 border border-[#ffd166]/60 text-[#ffd166] uppercase font-bold" data-i18n="nativeTag">НАТИВНО</span>
+              </div>
+            </article>
+          </section>
+
+          <!-- PANEL 3: NETWORK -->
+          <section data-panel="network" class="hidden space-y-4">
+            <div>
+              <h2 class="text-sm font-bold uppercase tracking-wider scramble-title" data-i18n="netTitle">СЕТЬ И ПОДКЛЮЧЕНИЕ MOONLIGHT</h2>
+              <p class="text-xs text-[#939e96]" data-i18n="netSub">ТОЛЬКО TAILSCALE И LAN. ПОРТЫ В ПУБЛИЧНЫЙ ИНТЕРНЕТ НЕ ОТКРЫВАЮТСЯ.</p>
+            </div>
+            <article class="ts-card ts-card-active p-4 space-y-3">
+              <div class="text-xs text-[#939e96] uppercase" data-i18n="netAddrLbl">АДРЕС ДЛЯ MOONLIGHT НА НОУТБУКЕ (ДОБАВИТЬ 1 РАЗ):</div>
+              <div class="flex flex-wrap items-center gap-2">
+                <code class="flex-1 min-w-[200px] px-3 py-2.5 bg-[#0b0d0d] border text-sm font-bold" style="border-color: rgba(var(--ts-lime-rgb),0.4); color: var(--ts-lime);">100.82.14.27:48989</code>
+                <button type="button" data-copy="100.82.14.27:48989" class="copy-btn ts-brace-btn px-4 py-2.5 text-xs font-bold"><span class="b-l">{</span><span>COPY</span><span class="b-r">}</span></button>
+              </div>
+              <div class="text-xs text-[#939e96]">WEB-UI PIN: <span class="text-[#67d8ff]">https://100.82.14.27:48990</span></div>
+            </article>
+            <article class="ts-card divide-y divide-[#252b27] text-xs">
+              <div class="px-4 py-2.5 font-bold uppercase" style="color: var(--ts-lime);" data-i18n="portMap">КАРТА ПОРТОВ // БЕЗ КОНФЛИКТА С APOLLO</div>
+              <div class="px-4 py-2.5 flex justify-between gap-2"><span class="text-[#939e96]">APOLLO (SEAT_01)</span><span>47984 – 48010</span></div>
+              <div class="px-4 py-2.5 flex justify-between gap-2"><span>SUNSHINE (SEAT_02) TCP/RTSP</span><span style="color: var(--ts-lime);">48984 – 48990 [OK]</span></div>
+              <div class="px-4 py-2.5 flex justify-between gap-2"><span>SUNSHINE (SEAT_02) UDP A/V</span><span style="color: var(--ts-lime);">48998 – 49010 [OK]</span></div>
+              <div class="px-4 py-2.5 flex justify-between gap-2"><span class="text-[#939e96]">FIREWALL</span><span class="text-[#67d8ff] font-bold">LAN + TAILSCALE ONLY</span></div>
+            </article>
+          </section>
+
+          <!-- PANEL 4: WIZARD -->
+          <section data-panel="wizard" class="hidden space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-bold uppercase tracking-wider scramble-title" data-i18n="wizTitle">МАСТЕР ПЕРВОГО ЗАПУСКА</h2>
+                <p class="text-xs text-[#939e96]" data-i18n="wizSub">АВТОНАСТРОЙКА ВТОРОЙ ОБОЛОЧКИ ПОД MOONLIGHT</p>
+              </div>
+              <span class="text-xs font-bold uppercase" style="color: var(--ts-lime);">STEP 03 / 04</span>
+            </div>
+            <div id="wizardSegs" class="ts-seg-row"></div>
+            <article class="ts-card divide-y divide-[#252b27] text-xs">
+              <div class="px-4 py-3 flex justify-between gap-2"><div><div class="font-bold">[✓] WINDOWS 11 PRO</div><div class="text-[#939e96]">CHILD SESSIONS OK</div></div><span class="font-bold" style="color: var(--ts-lime);">OK</span></div>
+              <div class="px-4 py-3 flex justify-between gap-2"><div><div class="font-bold">[✓] NVIDIA RTX 3070 (8 GB)</div><div class="text-[#939e96]">NVENC 1080P/60</div></div><span class="font-bold" style="color: var(--ts-lime);">NVENC</span></div>
+              <div class="px-4 py-3 flex justify-between gap-2"><div><div class="font-bold">[✓] TAILSCALE 100.82.14.27</div><div class="text-[#939e96]">VPN / LAN ONLY</div></div><span class="text-[#67d8ff] font-bold">LOCKED</span></div>
+              <div class="px-4 py-3 flex justify-between gap-2"><div><div class="font-bold">[✓] SUNSHINE SEAT_02 (:48989)</div><div class="text-[#939e96]">NO CONFLICT WITH APOLLO</div></div><span class="font-bold" style="color: var(--ts-lime);">READY</span></div>
+              <div class="px-4 py-3 flex justify-between gap-2"><div><div class="font-bold text-[#ffd166]">[!] DWMFRAMEINTERVAL 60 FPS</div><div class="text-[#939e96]" data-i18n="dwmBak">БЭКАП СОЗДАН — ОТКАТ В 1 КЛИК</div></div><span class="text-[#ffd166] font-bold">BACKUP</span></div>
+            </article>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <button type="button" data-tab-jump="overview" class="ts-ghost-btn px-4 py-2 text-xs font-bold" data-i18n="backBtn">← НАЗАД</button>
+              <button id="finishWizardBtn" type="button" class="ts-brace-btn px-5 py-2 text-xs font-bold"><span class="b-l">{</span><span data-i18n="launchSeat2">ЗАПУСТИТЬ SEAT_02</span><span class="b-r">}</span></button>
+            </div>
+          </section>
+
+          <!-- PANEL 5: SETTINGS & PERSONALIZATION (NEW!) -->
+          <section data-panel="settings" class="hidden space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-sm font-bold uppercase tracking-wider scramble-title" data-i18n="setTitle">НАСТРОЙКИ И ПЕРСОНАЛИЗАЦИЯ</h2>
+                <p class="text-xs text-[#939e96]" data-i18n="setSub">ВСЕ ИЗМЕНЕНИЯ ПРИМЕНЯЮТСЯ МГНОВЕННО И СОХРАНЯЮТСЯ ЛОКАЛЬНО.</p>
+              </div>
+              <button id="resetThemeBtn" type="button" class="ts-brace-btn px-3 py-1.5 text-xs font-bold">
+                <span class="b-l">{</span><span data-i18n="resetBtn">СБРОСИТЬ СТИЛЬ</span><span class="b-r">}</span>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+
+              <!-- Card A: Language & Accent Color -->
+              <article class="ts-card p-4 space-y-4">
+                <div class="text-xs font-bold uppercase border-b border-[#252b27] pb-2" style="color: var(--ts-lime);" data-i18n="setGroupBrand">
+                  01 // ЯЗЫК И АКЦЕНТНЫЙ ЦВЕТ
+                </div>
+
+                <!-- Language -->
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span class="text-[#939e96] uppercase" data-i18n="lblLang">ЯЗЫК ИНТЕРФЕЙСА</span>
+                  <div class="flex gap-1">
+                    <button type="button" data-lang="ru" class="lang-btn ts-switch cursor-pointer"><span class="sq"></span>RU</button>
+                    <button type="button" data-lang="en" class="lang-btn ts-switch cursor-pointer"><span class="sq"></span>EN</button>
+                  </div>
+                </div>
+
+                <!-- Accent Swatches -->
+                <div class="space-y-2 text-xs">
+                  <div class="flex justify-between items-center gap-2">
+                    <span class="text-[#939e96] uppercase" data-i18n="lblAccent">АКЦЕНТНЫЙ ЦВЕТ</span>
+                    <span id="accentHex" class="font-bold uppercase" style="color: var(--ts-lime);">#B5FF7C</span>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2.5">
+                    <button type="button" data-color="#b5ff7c" class="ts-swatch" style="background:#b5ff7c" title="Acid Lime"></button>
+                    <button type="button" data-color="#67d8ff" class="ts-swatch" style="background:#67d8ff" title="Cyber Cyan"></button>
+                    <button type="button" data-color="#ffd166" class="ts-swatch" style="background:#ffd166" title="CRT Amber"></button>
+                    <button type="button" data-color="#ff6ad5" class="ts-swatch" style="background:#ff6ad5" title="Neon Magenta"></button>
+                    <button type="button" data-color="#34d399" class="ts-swatch" style="background:#34d399" title="Signal Emerald"></button>
+                    <button type="button" data-color="#f1f6f1" class="ts-swatch" style="background:#f1f6f1" title="Pure Terminal"></button>
+                    <label class="flex items-center gap-1.5 text-xs text-[#939e96] cursor-pointer ml-1">
+                      <input id="customAccent" type="color" value="#b5ff7c" class="w-7 h-7 bg-transparent border border-[#2f3832] p-0 cursor-pointer" />
+                      <span data-i18n="lblCustom">СВОЙ</span>
+                    </label>
+                  </div>
+                </div>
+
+                <!-- Outer frame style -->
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs pt-1 border-t border-[#252b27]">
+                  <span class="text-[#939e96] uppercase" data-i18n="lblFrame">РАМКА ОКНА (АКЦЕНТ)</span>
+                  <button id="toggleFrameBtn" type="button" class="ts-switch"><span class="sq"></span><span>ON</span></button>
+                </div>
+              </article>
+
+              <!-- Card B: Glass & Background Dimming -->
+              <article class="ts-card p-4 space-y-4">
+                <div class="text-xs font-bold uppercase border-b border-[#252b27] pb-2" style="color: var(--ts-lime);" data-i18n="setGroupGlass">
+                  02 // GLASS-ЭФФЕКТ И ЗАТЕМНЕНИЕ ФОНА
+                </div>
+
+                <div class="space-y-1.5 text-xs">
+                  <div class="flex justify-between"><span class="text-[#939e96] uppercase" data-i18n="lblDim">ЗАТЕМНЕНИЕ ФОНА</span><span id="dimVal" class="font-bold">12%</span></div>
+                  <input id="dimSlider" type="range" min="0" max="85" value="12" class="ts-range" />
+                </div>
+
+                <div class="space-y-1.5 text-xs">
+                  <div class="flex justify-between"><span class="text-[#939e96] uppercase" data-i18n="lblBlur">GLASS РАЗМЫТИЕ (BLUR)</span><span id="blurVal" class="font-bold">6PX</span></div>
+                  <input id="blurSlider" type="range" min="0" max="16" value="6" class="ts-range" />
+                </div>
+
+                <div class="space-y-1.5 text-xs">
+                  <div class="flex justify-between"><span class="text-[#939e96] uppercase" data-i18n="lblOpacity">ПЛОТНОСТЬ КАРТОЧЕК</span><span id="opacityVal" class="font-bold">84%</span></div>
+                  <input id="opacitySlider" type="range" min="42" max="98" value="84" class="ts-range" />
+                </div>
+
+                <div class="text-xs text-[#939e96] pt-1 border-t border-[#252b27]" data-i18n="glassTip">
+                  СОВЕТ: ДЛЯ ПРОЗРАЧНОГО GLASS-ЭФФЕКТА СНИЗЬ ПЛОТНОСТЬ ДО ~60% И ПОДНИМИ BLUR ДО 10PX.
+                </div>
+              </article>
+
+              <!-- Card C: Pixel Background & Animations -->
+              <article class="ts-card p-4 space-y-3 lg:col-span-2">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#252b27] pb-2">
+                  <span class="text-xs font-bold uppercase" style="color: var(--ts-lime);" data-i18n="setGroupFx">03 // ПИКСЕЛЬНЫЙ ФОН И АНИМАЦИИ</span>
+                  <div class="flex items-center gap-2 text-xs">
+                    <span class="text-[#939e96] uppercase" data-i18n="lblPixelSize">РАЗМЕР ПИКСЕЛЯ</span>
+                    <select id="pixelSizeSelect" class="ts-select">
+                      <option value="4">4PX (FINE)</option>
+                      <option value="6" selected>6PX (CLASSIC)</option>
+                      <option value="9">9PX (CHUNKY)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                  <div class="flex items-center justify-between gap-2 p-2.5 border border-[#252b27] bg-[#101212]/60">
+                    <span data-i18n="fxGlobe">ПИКСЕЛЬНЫЙ ГЛОБУС</span>
+                    <button id="fxGlobeBtn" type="button" class="ts-switch"><span class="sq"></span><span>ON</span></button>
+                  </div>
+                  <div class="flex items-center justify-between gap-2 p-2.5 border border-[#252b27] bg-[#101212]/60">
+                    <span data-i18n="fxGrid">СЕТКА ФОНА</span>
+                    <button id="fxGridBtn" type="button" class="ts-switch"><span class="sq"></span><span>ON</span></button>
+                  </div>
+                  <div class="flex items-center justify-between gap-2 p-2.5 border border-[#252b27] bg-[#101212]/60">
+                    <span>CRT SCANLINES</span>
+                    <button id="fxScanBtn" type="button" class="ts-switch"><span class="sq"></span><span>ON</span></button>
+                  </div>
+                  <div class="flex items-center justify-between gap-2 p-2.5 border border-[#252b27] bg-[#101212]/60">
+                    <span data-i18n="fxAnim">АНИМАЦИИ / DECODE</span>
+                    <button id="fxAnimBtn" type="button" class="ts-switch"><span class="sq"></span><span>ON</span></button>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[#939e96] pt-1">
+                  <span data-i18n="perfNote">В РЕАЛЬНОМ TWINSEAT.EXE: ПРИ СВОРАЧИВАНИИ В ТРЕЙ АНИМАЦИЯ ФОНА ПРИОСТАНАВЛИВАЕТСЯ (0% GPU/CPU).</span>
+                  <span style="color: var(--ts-lime);" data-i18n="savedAuto">СОХРАНЯЕТСЯ АВТОМАТИЧЕСКИ</span>
+                </div>
+              </article>
+
+            </div>
+          </section>
+
+        </main>
+
+        <!-- Footer -->
+        <footer class="px-4 sm:px-6 py-2 border-t border-[#252b27] bg-[#111313]/85 flex flex-wrap items-center justify-between gap-2 text-xs text-[#939e96] uppercase">
+          <span>IAPPISOLATIONPROVIDER: CLI-PROFILES (SANDBOXIE READY)</span>
+          <span style="color: var(--ts-lime);">SYS_STATUS: NOMINAL <span class="ts-blink">█</span></span>
+        </footer>
+      </div>
+
+      <!-- Tray Popup -->
+      <div id="trayPopup" class="hidden absolute right-4 bottom-10 w-72 bg-[#141716] border-2 shadow-[6px_6px_0_0_rgba(0,0,0,0.65)] z-30" style="border-color: var(--ts-lime);">
+        <div class="px-3 py-2 border-b border-[#2f3832] flex items-center justify-between text-xs uppercase">
+          <span class="font-bold" style="color: var(--ts-lime);">TWINSEAT // TRAY</span>
+          <button id="closeTrayBtn" type="button" class="text-[#939e96] hover:text-[#f1f6f1] cursor-pointer px-1">[×]</button>
+        </div>
+        <div class="px-3 py-2 border-b border-[#252b27] text-xs space-y-1">
+          <div class="flex justify-between"><span class="text-[#939e96]">SEAT_02</span><span id="trayStatus" class="text-[#67d8ff]">—</span></div>
+          <div class="flex justify-between"><span class="text-[#939e96]">VRAM</span><span id="trayVram" class="font-bold">3.4 / 8.0 GB</span></div>
+        </div>
+        <div class="p-1.5 text-xs uppercase space-y-0.5">
+          <button type="button" data-tab-jump="overview" class="w-full text-left px-2.5 py-1.5 hover:bg-[var(--ts-lime)] hover:text-[#111313] cursor-pointer transition" data-i18n="trayOpen">&gt; ОТКРЫТЬ ПАНЕЛЬ</button>
+          <button type="button" data-tab-jump="settings" class="w-full text-left px-2.5 py-1.5 hover:bg-[var(--ts-lime)] hover:text-[#111313] cursor-pointer transition" data-i18n="traySettings">&gt; НАСТРОЙКИ UI</button>
+          <button id="trayRestartBtn" type="button" class="w-full text-left px-2.5 py-1.5 hover:bg-[var(--ts-lime)] hover:text-[#111313] cursor-pointer transition">&gt; RESTART SEAT_02</button>
+          <button type="button" data-copy="100.82.14.27:48989" class="copy-btn w-full text-left px-2.5 py-1.5 hover:bg-[var(--ts-lime)] hover:text-[#111313] cursor-pointer transition">&gt; COPY :48989</button>
+          <button id="trayRollbackBtn" type="button" class="w-full text-left px-2.5 py-1.5 text-[#ffd166] hover:bg-[#ffd166] hover:text-[#111313] cursor-pointer transition" data-i18n="trayRollback">&gt; ОТКАТИТЬ DWM</button>
+          <div class="border-t border-[#252b27] my-1"></div>
+          <button type="button" class="w-full text-left px-2.5 py-1.5 text-[#939e96] hover:bg-[#252b27] hover:text-[#f1f6f1] cursor-pointer transition" data-i18n="trayExit">&gt; ВЫХОД</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-bold uppercase px-1" style="color: var(--ts-frame-ink);">
+      <span data-i18n="footHint1">ОТКРОЙ [05] НАСТРОЙКИ ДЛЯ ПЕРСОНАЛИЗАЦИИ В РЕАЛЬНОМ ВРЕМЕНИ</span>
+      <span data-i18n="footHint2">ЯЗЫК / ЦВЕТ / GLASS / ЗАТЕМНЕНИЕ / ПИКСЕЛИ</span>
+    </div>
+  </div>
+
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 px-4 py-2 bg-[#111313] border-2 shadow-[4px_4px_0_0_rgba(0,0,0,0.5)] text-xs font-bold uppercase z-40" style="border-color: var(--ts-lime); color: var(--ts-lime);"></div>
+
+  <script>
+    // =========================================================================
+    // 1. I18N DICTIONARY (RU / EN)
+    // =========================================================================
+    const I18N = {
+      ru: {
+        badge: "PIXEL EDITION • LIVE UI",
+        scenIdle: "Простой", scenWorkGame: "Работа+Игра", scenTwoGames: "2 игры",
+        trayBtn: "[ТРЕЙ]",
+        tabs: {
+          overview: "[01] ОБЗОР",
+          profiles: "[02] ПРОФИЛИ",
+          network: "[03] СЕТЬ",
+          wizard: "[04] МАСТЕР",
+          settings: "[05] НАСТРОЙКИ"
+        },
+        heroTag1: "DUAL-SEAT REMOTE DECK",
+        heroTag2: "CHILD SESSION + SUNSHINE :48989",
+        heroTag3: "BARE-METAL АНТИЧИТ",
+        copyMoonlight: "COPY MOONLIGHT",
+        rollbackShort: "[ОТКАТ DWM]",
+        seat1Title: "SEAT_01 // ОСНОВНОЙ ПК",
+        lblHost: "ХОСТ", lblScreen: "ЭКРАН", lblAudio: "ЗВУК", lblInput: "ВВОД", lblSession: "СЕССИЯ",
+        seat1Screen: "ФИЗИЧЕСКИЙ МОНИТОР",
+        seat1Audio: "REALTEK ДИНАМИКИ ПК",
+        seat1Input: "ФИЗ. МЫШЬ / КЛАВИАТУРА",
+        seat1Note: "УПРАВЛЕНИЕ НЕ ПЕРЕХВАТЫВАЕТСЯ. ОСНОВНОЙ ПОЛЬЗОВАТЕЛЬ ИГРАЕТ И РАБОТАЕТ БЕЗ ПОМЕХ.",
+        pipeMid: "ИЗОЛЯЦИЯ<br/>ВВОД / ЗВУК",
+        pipeFiles: "ОБЩИЕ<br/>ФАЙЛЫ",
+        seat2Audio: "REMOTE AUDIO (СИНК)",
+        seat2Input: "СВОЯ КЛАВА / МЫШЬ / ПАД",
+        restartSeat2: "RESTART SEAT_2",
+        renderAdapter: "РЕНДЕР SEAT_02",
+        stripDisk: "ОБЩИЙ ДИСК",
+        stripAC: "АНТИЧИТ",
+        profTitle: "ПРОФИЛИ И ОБЩИЕ ФАЙЛЫ",
+        profSub: "ФАЙЛЫ ОБЩИЕ НА ОДНОМ ДИСКЕ. ПРОГРАММЫ ОТКРЫВАЮТСЯ ИЗОЛИРОВАННО.",
+        regenBtn: "ОБНОВИТЬ ЯРЛЫКИ",
+        fDesktop: "РАБОЧИЙ СТОЛ", fDocs: "ДОКУМЕНТЫ", fDown: "ЗАГРУЗКИ",
+        fShared: "LIVE // ОБЩАЯ", fOneCopy: "1 КОПИЯ ИГР",
+        isoHeader: "ИЗОЛЯЦИЯ ПРИЛОЖЕНИЙ (SEAT_02)",
+        steamSub: "2-Й АККАУНТ (FAMILY) ИЛИ ОФФЛАЙН • ОБЩАЯ БИБЛИОТЕКА",
+        acGames: "ИГРЫ С АНТИЧИТОМ", nativeTag: "НАТИВНО",
+        netTitle: "СЕТЬ И ПОДКЛЮЧЕНИЕ MOONLIGHT",
+        netSub: "ТОЛЬКО TAILSCALE И LAN. ПОРТЫ В ПУБЛИЧНЫЙ ИНТЕРНЕТ НЕ ОТКРЫВАЮТСЯ.",
+        netAddrLbl: "АДРЕС ДЛЯ MOONLIGHT НА НОУТБУКЕ (ДОБАВИТЬ 1 РАЗ):",
+        portMap: "КАРТА ПОРТОВ // БЕЗ КОНФЛИКТА С APOLLO",
+        wizTitle: "МАСТЕР ПЕРВОГО ЗАПУСКА",
+        wizSub: "АВТОНАСТРОЙКА ВТОРОЙ ОБОЛОЧКИ ПОД MOONLIGHT",
+        dwmBak: "БЭКАП СОЗДАН — ОТКАТ В 1 КЛИК",
+        backBtn: "← НАЗАД", launchSeat2: "ЗАПУСТИТЬ SEAT_02",
+        setTitle: "НАСТРОЙКИ И ПЕРСОНАЛИЗАЦИЯ",
+        setSub: "ВСЕ ИЗМЕНЕНИЯ ПРИМЕНЯЮТСЯ МГНОВЕННО И СОХРАНЯЮТСЯ ЛОКАЛЬНО.",
+        resetBtn: "СБРОСИТЬ СТИЛЬ",
+        setGroupBrand: "01 // ЯЗЫК И АКЦЕНТНЫЙ ЦВЕТ",
+        lblLang: "ЯЗЫК ИНТЕРФЕЙСА", lblAccent: "АКЦЕНТНЫЙ ЦВЕТ", lblCustom: "СВОЙ",
+        lblFrame: "РАМКА ОКНА (АКЦЕНТ)",
+        setGroupGlass: "02 // GLASS-ЭФФЕКТ И ЗАТЕМНЕНИЕ ФОНА",
+        lblDim: "ЗАТЕМНЕНИЕ ФОНА", lblBlur: "GLASS РАЗМЫТИЕ (BLUR)", lblOpacity: "ПЛОТНОСТЬ КАРТОЧЕК",
+        glassTip: "СОВЕТ: ДЛЯ ПРОЗРАЧНОГО GLASS-ЭФФЕКТА СНИЗЬ ПЛОТНОСТЬ ДО ~60% И ПОДНИМИ BLUR ДО 10PX.",
+        setGroupFx: "03 // ПИКСЕЛЬНЫЙ ФОН И АНИМАЦИИ",
+        lblPixelSize: "РАЗМЕР ПИКСЕЛЯ",
+        fxGlobe: "ПИКСЕЛЬНЫЙ ГЛОБУС", fxGrid: "СЕТКА ФОНА", fxAnim: "АНИМАЦИИ / DECODE",
+        perfNote: "В РЕАЛЬНОМ TWINSEAT.EXE: ПРИ СВОРАЧИВАНИИ В ТРЕЙ АНИМАЦИЯ ФОНА НА ПАУЗЕ (0% GPU/CPU).",
+        savedAuto: "СОХРАНЯЕТСЯ АВТОМАТИЧЕСКИ",
+        trayOpen: "> ОТКРЫТЬ ПАНЕЛЬ", traySettings: "> НАСТРОЙКИ UI",
+        trayRollback: "> ОТКАТИТЬ DWM", trayExit: "> ВЫХОД",
+        footHint1: "ОТКРОЙ [05] НАСТРОЙКИ ДЛЯ ПЕРСОНАЛИЗАЦИИ В РЕАЛЬНОМ ВРЕМЕНИ",
+        footHint2: "ЯЗЫК / ЦВЕТ / GLASS / ЗАТЕМНЕНИЕ / ПИКСЕЛИ",
+        scens: { idle: "ОЖИДАНИЕ (0% GPU)", workgame: "ПОДКЛЮЧЕНО // 60FPS", twogames: "2 ИГРЫ // 60FPS" }
+      },
+      en: {
+        badge: "PIXEL EDITION • LIVE UI",
+        scenIdle: "Idle", scenWorkGame: "Work+Game", scenTwoGames: "2 Games",
+        trayBtn: "[TRAY]",
+        tabs: {
+          overview: "[01] OVERVIEW",
+          profiles: "[02] PROFILES",
+          network: "[03] NETWORK",
+          wizard: "[04] WIZARD",
+          settings: "[05] SETTINGS"
+        },
+        heroTag1: "DUAL-SEAT REMOTE DECK",
+        heroTag2: "CHILD SESSION + SUNSHINE :48989",
+        heroTag3: "BARE-METAL ANTICHEAT",
+        copyMoonlight: "COPY MOONLIGHT",
+        rollbackShort: "[RESET DWM]",
+        seat1Title: "SEAT_01 // MAIN PC",
+        lblHost: "HOST", lblScreen: "DISPLAY", lblAudio: "AUDIO", lblInput: "INPUT", lblSession: "SESSION",
+        seat1Screen: "PHYSICAL MONITOR",
+        seat1Audio: "REALTEK PC SPEAKERS",
+        seat1Input: "PHYSICAL MOUSE / KEYBOARD",
+        seat1Note: "CONTROL IS NEVER HIJACKED. LOCAL USER WORKS AND GAMES WITHOUT INTERFERENCE.",
+        pipeMid: "ISOLATED<br/>INPUT / AUDIO",
+        pipeFiles: "SHARED<br/>FILES",
+        seat2Audio: "REMOTE AUDIO (SINK)",
+        seat2Input: "OWN KB / MOUSE / GAMEPAD",
+        restartSeat2: "RESTART SEAT_2",
+        renderAdapter: "SEAT_02 RENDER",
+        stripDisk: "SHARED DISK",
+        stripAC: "ANTICHEAT",
+        profTitle: "PROFILES & SHARED FILES",
+        profSub: "ONE SHARED DISK FOR FILES. BROWSERS AND APPS RUN ISOLATED.",
+        regenBtn: "REBUILD SHORTCUTS",
+        fDesktop: "DESKTOP", fDocs: "DOCUMENTS", fDown: "DOWNLOADS",
+        fShared: "LIVE // SHARED", fOneCopy: "1 GAME COPY",
+        isoHeader: "APP ISOLATION (SEAT_02)",
+        steamSub: "2ND ACCOUNT (FAMILY) OR OFFLINE • SHARED LIBRARY",
+        acGames: "ANTICHEAT GAMES", nativeTag: "NATIVE",
+        netTitle: "NETWORK & MOONLIGHT LINK",
+        netSub: "TAILSCALE & LAN ONLY. NO PUBLIC INTERNET PORT FORWARDING.",
+        netAddrLbl: "ADDRESS FOR MOONLIGHT ON LAPTOP (ADD ONCE):",
+        portMap: "PORT MAP // ZERO CONFLICT WITH APOLLO",
+        wizTitle: "FIRST-RUN SETUP WIZARD",
+        wizSub: "AUTO-PROVISION SECOND DESKTOP FOR MOONLIGHT",
+        dwmBak: "BACKUP SAVED — 1-CLICK ROLLBACK",
+        backBtn: "← BACK", launchSeat2: "LAUNCH SEAT_02",
+        setTitle: "SETTINGS & PERSONALIZATION",
+        setSub: "ALL CHANGES APPLY LIVE AND PERSIST LOCALLY.",
+        resetBtn: "RESET STYLE",
+        setGroupBrand: "01 // LANGUAGE & ACCENT COLOR",
+        lblLang: "INTERFACE LANGUAGE", lblAccent: "ACCENT COLOR", lblCustom: "CUSTOM",
+        lblFrame: "OUTER ACCENT FRAME",
+        setGroupGlass: "02 // GLASS EFFECT & BACKGROUND DIM",
+        lblDim: "BACKGROUND DIM", lblBlur: "GLASS BLUR", lblOpacity: "CARD OPACITY",
+        glassTip: "TIP: FOR A FROSTED GLASS LOOK, LOWER OPACITY TO ~60% AND SET BLUR TO 10PX.",
+        setGroupFx: "03 // PIXEL BACKGROUND & ANIMATIONS",
+        lblPixelSize: "PIXEL SIZE",
+        fxGlobe: "PIXEL GLOBE", fxGrid: "GRID OVERLAY", fxAnim: "ANIMATIONS / DECODE",
+        perfNote: "IN REAL TWINSEAT.EXE: MINIMIZING TO TRAY PAUSES BACKGROUND RENDER (0% GPU/CPU).",
+        savedAuto: "SAVED AUTOMATICALLY",
+        trayOpen: "> OPEN PANEL", traySettings: "> UI SETTINGS",
+        trayRollback: "> RESTORE DWM", trayExit: "> EXIT",
+        footHint1: "OPEN [05] SETTINGS FOR LIVE PERSONALIZATION",
+        footHint2: "LANG / ACCENT / GLASS / DIM / PIXELS",
+        scens: { idle: "STANDBY (0% GPU)", workgame: "CONNECTED // 60FPS", twogames: "2 GAMES // 60FPS" }
+      }
+    };
+
+    // =========================================================================
+    // 2. THEME STATE (persisted in localStorage)
+    // =========================================================================
+    const DEFAULT_STATE = {
+      lang: "ru",
+      accent: "#b5ff7c",
+      dim: 12,
+      blur: 6,
+      opacity: 84,
+      pixelSize: 6,
+      frame: true,
+      globe: true,
+      grid: true,
+      scan: true,
+      anim: true
+    };
+
+    let state = { ...DEFAULT_STATE };
+    try {
+      const saved = JSON.parse(localStorage.getItem("twinseat_ui_prefs") || "null");
+      if (saved) state = { ...DEFAULT_STATE, ...saved };
+    } catch {}
+
+    let activeTab = "overview";
+    let activeScenario = "workgame";
+
+    function saveState() {
+      try { localStorage.setItem("twinseat_ui_prefs", JSON.stringify(state)); } catch {}
+    }
+
+    function hexToRgb(hex) {
+      const clean = hex.replace("#", "");
+      const n = parseInt(clean.length === 3 ? clean.split("").map(c => c + c).join("") : clean, 16);
+      return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
+    }
+
+    function isLightColor(hex) {
+      const [r, g, b] = hexToRgb(hex).split(",").map(Number);
+      return (0.299 * r + 0.587 * g + 0.114 * b) > 140;
+    }
+
+    // =========================================================================
+    // 3. PIXEL WORDMARK ("TWINSEAT/02")
+    // =========================================================================
+    const PIXEL_FONT = {
+      T: ["11111","00100","00100","00100","00100","00100","00100"],
+      W: ["10001","10001","10001","10101","10101","11011","10001"],
+      I: ["11111","00100","00100","00100","00100","00100","11111"],
+      N: ["10001","11001","10101","10011","10001","10001","10001"],
+      S: ["01111","10000","10000","01110","00001","00001","11110"],
+      E: ["11111","10000","10000","11110","10000","10000","11111"],
+      A: ["01110","10001","10001","11111","10001","10001","10001"],
+      "/":["00001","00010","00010","00100","01000","01000","10000"],
+      "0":["01110","10011","10101","10101","11001","10001","01110"],
+      "2":["01110","10001","00001","00110","01000","10000","11111"]
+    };
+
+    function renderWordmark() {
+      const svg = document.getElementById("heroWordmark");
+      const text = "TWINSEAT/02";
+      const cell = 4, gap = 1, charW = 5;
+      let cursorX = 0, markup = "";
+      text.split("").forEach((ch, idx) => {
+        const glyph = PIXEL_FONT[ch];
+        if (!glyph) return;
+        const fill = ch === "/" || idx >= 9 ? state.accent : "#f1f6f1";
+        for (let r = 0; r < glyph.length; r++) {
+          for (let c = 0; c < charW; c++) {
+            if (glyph[r][c] === "1") {
+              markup += `<rect x="${(cursorX + c) * cell}" y="${r * cell + 2}" width="${cell}" height="${cell}" fill="${fill}"/>`;
+            }
+          }
+        }
+        cursorX += charW + gap + (ch === "/" ? 0 : 0.25);
+      });
+      svg.setAttribute("viewBox", `0 0 ${Math.ceil(cursorX * cell)} 32`);
+      svg.innerHTML = markup;
+    }
+
+    // =========================================================================
+    // 4. APPLY THEME + I18N
+    // =========================================================================
+    function setSwitchUI(id, on) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.toggle("is-on", on);
+      const span = el.querySelector("span:last-child");
+      if (span) span.textContent = on ? "ON" : "OFF";
+    }
+
+    function applyTheme() {
+      const root = document.documentElement;
+      root.style.setProperty("--ts-lime", state.accent);
+      root.style.setProperty("--ts-lime-rgb", hexToRgb(state.accent));
+      root.style.setProperty("--ts-bg-dim", (state.dim / 100).toFixed(2));
+      root.style.setProperty("--ts-card-blur", `${state.blur}px`);
+      root.style.setProperty("--ts-card-alpha", (state.opacity / 100).toFixed(2));
+
+      if (state.frame) {
+        root.style.setProperty("--ts-frame-bg", state.accent);
+        root.style.setProperty("--ts-frame-ink", isLightColor(state.accent) ? "#111313" : "#f1f6f1");
+      } else {
+        root.style.setProperty("--ts-frame-bg", "#0b0d0d");
+        root.style.setProperty("--ts-frame-ink", "#939e96");
+      }
+
+      document.getElementById("gridOverlay").style.display = state.grid ? "" : "none";
+      document.getElementById("scanOverlay").style.display = state.scan ? "" : "none";
+      document.body.classList.toggle("no-anim", !state.anim);
+
+      // Update controls readout
+      document.getElementById("accentHex").textContent = state.accent.toUpperCase();
+      document.getElementById("customAccent").value = state.accent;
+      document.getElementById("dimSlider").value = state.dim;
+      document.getElementById("dimVal").textContent = `${state.dim}%`;
+      document.getElementById("blurSlider").value = state.blur;
+      document.getElementById("blurVal").textContent = `${state.blur}PX`;
+      document.getElementById("opacitySlider").value = state.opacity;
+      document.getElementById("opacityVal").textContent = `${state.opacity}%`;
+      document.getElementById("pixelSizeSelect").value = String(state.pixelSize);
+
+      document.querySelectorAll(".ts-swatch").forEach(sw => {
+        sw.classList.toggle("is-active", sw.dataset.color.toLowerCase() === state.accent.toLowerCase());
+      });
+
+      setSwitchUI("toggleFrameBtn", state.frame);
+      setSwitchUI("fxGlobeBtn", state.globe);
+      setSwitchUI("fxGridBtn", state.grid);
+      setSwitchUI("fxScanBtn", state.scan);
+      setSwitchUI("fxAnimBtn", state.anim);
+
+      renderWordmark();
+      renderTabsUI();
+      setScenario(activeScenario);
+      saveState();
+    }
+
+    function applyLang() {
+      const dict = I18N[state.lang];
+      document.documentElement.lang = state.lang;
+      document.querySelectorAll("[data-i18n]").forEach(el => {
+        const key = el.dataset.i18n;
+        if (dict[key] !== undefined) {
+          if (String(dict[key]).includes("<br/>")) el.innerHTML = dict[key];
+          else el.textContent = dict[key];
+          if (el.classList.contains("scramble-title")) el.dataset.finalText = el.textContent;
+        }
+      });
+      document.querySelectorAll(".lang-btn").forEach(b => {
+        b.classList.toggle("is-on", b.dataset.lang === state.lang);
+      });
+      renderTabsUI();
+      setScenario(activeScenario);
+      saveState();
+    }
+
+    // =========================================================================
+    // 5. ANIMATED PIXEL BACKGROUND CANVAS
+    // =========================================================================
+    const bgCanvas = document.getElementById("pixelBg");
+    const ctx = bgCanvas.getContext("2d");
+    let gridW = 0, gridH = 0;
+    let packets = [], ditherSeeds = [];
+
+    function resizeBg() {
+      const px = Number(state.pixelSize) || 6;
+      const rect = bgCanvas.parentElement.getBoundingClientRect();
+      gridW = Math.max(60, Math.ceil(rect.width / px));
+      gridH = Math.max(40, Math.ceil(rect.height / px));
+      bgCanvas.width = gridW;
+      bgCanvas.height = gridH;
+      ditherSeeds = Array.from({ length: 140 }, () => ({
+        x: Math.floor(Math.random() * gridW),
+        y: Math.floor(Math.random() * gridH),
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.6 + Math.random() * 1.4
+      }));
+      packets = Array.from({ length: 14 }, () => ({
+        x: Math.random() * gridW,
+        y: Math.floor(Math.random() * gridH),
+        vx: (Math.random() > 0.5 ? 1 : -1) * (0.14 + Math.random() * 0.25),
+        len: 2 + Math.floor(Math.random() * 4),
+        accent: Math.random() > 0.42
+      }));
+    }
+
+    function earthNoise(lon, lat) {
+      return Math.sin(lon * 2.1 + 0.5) * Math.cos(lat * 2.4 - 0.3)
+           + Math.sin(lon * 4.3 - 1.2) * Math.cos(lat * 3.9 + 0.8) * 0.55
+           + Math.cos(lon * 7.1 + lat * 5.2) * 0.25;
+    }
+
+    function cloudNoise(lon, lat) {
+      return Math.sin(lon * 3.5 + 1.1) * Math.sin(lat * 5.2 - 0.4)
+           + Math.cos(lon * 6.0 - lat * 4.0) * 0.5;
+    }
+
+    let t = 0;
+    function drawBg() {
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = "#111313";
+      ctx.fillRect(0, 0, gridW, gridH);
+
+      // Checkerboard dither
+      for (let y = 0; y < gridH; y += 2) {
+        for (let x = (y % 4 === 0 ? 0 : 2); x < gridW; x += 4) {
+          const band = y < gridH * 0.35 || Math.abs(x - gridW / 2) > gridW * 0.32;
+          if (band && ((x * 7 + y * 13) % 5 === 0)) {
+            ctx.fillStyle = "#181c1a";
+            ctx.fillRect(x, y, 2, 2);
+          }
+        }
+      }
+
+      // Twinkling pixels
+      for (const s of ditherSeeds) {
+        const a = Math.sin(t * s.speed + s.phase);
+        if (a > 0.7) {
+          ctx.fillStyle = a > 0.9 ? `rgba(${hexToRgb(state.accent)}, 0.35)` : "#1d2220";
+          ctx.fillRect(s.x, s.y, 1, 1);
+        }
+      }
+
+      // Pixel-art rotating Earth
+      if (state.globe) {
+        const cx = Math.floor(gridW * 0.54);
+        const cy = Math.floor(gridH * 0.88);
+        const R = Math.floor(Math.min(gridW * 0.30, gridH * 0.68));
+        const rot = t * 0.22;
+
+        for (let dy = -R; dy <= R; dy++) {
+          for (let dx = -R; dx <= R; dx++) {
+            const dist2 = dx * dx + dy * dy;
+            if (dist2 > R * R) continue;
+            const py = cy + dy, px = cx + dx;
+            if (py < 0 || py >= gridH || px < 0 || px >= gridW) continue;
+            const nx = dx / R, ny = dy / R;
+            const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
+            const light = Math.max(0, nx * -0.45 + ny * -0.55 + nz * 0.72);
+            if (dist2 > (R - 1.1) * (R - 1.1) && ny < -0.15) {
+              ctx.fillStyle = "#d9d4b4";
+              ctx.fillRect(px, py, 1, 1);
+              continue;
+            }
+            const lat = Math.asin(ny);
+            const lon = Math.atan2(nx, nz) + rot;
+            const h = earthNoise(lon, lat);
+            const cl = cloudNoise(lon - rot * 0.35, lat);
+            let color;
+            if (cl > 0.92 && light > 0.22) color = light > 0.6 ? "#e7efe8" : "#9ab6c2";
+            else if (Math.abs(ny) > 0.82 && h > -0.3) color = light > 0.45 ? "#e5ebe4" : "#89a49c";
+            else if (h > 0.12) {
+              if (h > 0.75) color = light > 0.55 ? "#d8cfa6" : "#8d8a6d";
+              else if (light > 0.62) color = "#8fd46a";
+              else if (light > 0.35) color = "#549e46";
+              else color = "#27592c";
+            } else {
+              if (h > -0.02 && light > 0.35) color = "#57a8d4";
+              else if (light > 0.55) color = "#2b79ad";
+              else if (light > 0.25) color = "#1a4f78";
+              else color = "#122f4a";
+            }
+            ctx.fillStyle = color;
+            ctx.fillRect(px, py, 1, 1);
+          }
+        }
+
+        // Orbiting satellite tinted with user's accent color!
+        const satAngle = t * 0.9;
+        const satX = Math.floor(cx + Math.cos(satAngle) * (R + 6));
+        const satY = Math.floor(cy + Math.sin(satAngle) * (R * 0.38) - R * 0.48);
+        if (satY >= 0 && satY < gridH && satX >= 0 && satX < gridW) {
+          ctx.fillStyle = state.accent;
+          ctx.fillRect(satX, satY, 2, 2);
+          ctx.fillStyle = `rgba(${hexToRgb(state.accent)}, 0.4)`;
+          ctx.fillRect(satX - 2, satY, 1, 1);
+          ctx.fillRect(satX + 3, satY + 1, 1, 1);
+        }
+      }
+
+      // Data packets
+      for (const p of packets) {
+        if (state.anim) {
+          p.x += p.vx;
+          if (p.x > gridW + 5) p.x = -5;
+          if (p.x < -5) p.x = gridW + 5;
+        }
+        ctx.fillStyle = p.accent ? `rgba(${hexToRgb(state.accent)}, 0.36)` : "rgba(103,216,255,0.28)";
+        ctx.fillRect(Math.floor(p.x), p.y, p.len, 1);
+      }
+
+      if (state.anim) t += 0.045;
+      requestAnimationFrame(drawBg);
+    }
+
+    // =========================================================================
+    // 6. SCRAMBLE, SEGMENTS, TABS, EVENTS
+    // =========================================================================
+    const GLYPHS = "▓▒░█#/+*=";
+    function scrambleText(el, finalText) {
+      if (!state.anim) { el.textContent = finalText; return; }
+      let frame = 0;
+      const total = 10;
+      clearInterval(el._scr);
+      el._scr = setInterval(() => {
+        frame++;
+        const ratio = frame / total;
+        el.textContent = finalText.split("").map((ch, i) => {
+          if (ch === " ") return " ";
+          if (i / finalText.length < ratio) return ch;
+          return GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
+        }).join("");
+        if (frame >= total) {
+          el.textContent = finalText;
+          clearInterval(el._scr);
+        }
+      }, 28);
+    }
+
+    function renderSegBar(containerId, filledCount, cls) {
+      const box = document.getElementById(containerId);
+      let html = "";
+      for (let i = 0; i < 16; i++) html += `<div class="ts-seg ${i < filledCount ? cls : ""}"></div>`;
+      box.innerHTML = html;
+    }
+    renderSegBar("wizardSegs", 12, "on-accent");
+
+    const navBtns = document.querySelectorAll(".nav-btn");
+    const panels = document.querySelectorAll("[data-panel]");
+    const scenarioBtns = document.querySelectorAll(".scenario-btn");
+    const toast = document.getElementById("toast");
+    let toastTimer;
+
+    function showToast(msg) {
+      toast.textContent = `> ${msg}`;
+      toast.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.add("hidden"), 2300);
+    }
+
+    function renderTabsUI() {
+      const labels = I18N[state.lang].tabs;
+      navBtns.forEach(b => {
+        const active = b.dataset.tab === activeTab;
+        b.textContent = active ? `{ ${labels[b.dataset.tab]} }` : labels[b.dataset.tab];
+        if (active) {
+          b.style.background = state.accent;
+          b.style.color = isLightColor(state.accent) ? "#111313" : "#0b0d0d";
+          b.style.borderColor = state.accent;
+        } else {
+          b.style.background = "transparent";
+          b.style.color = "#939e96";
+          b.style.borderColor = "transparent";
+        }
+      });
+    }
+
+    function setTab(tab) {
+      activeTab = tab;
+      panels.forEach(p => {
+        const match = p.dataset.panel === tab;
+        p.classList.toggle("hidden", !match);
+        if (match) {
+          p.classList.remove("ts-panel-enter");
+          void p.offsetWidth;
+          if (state.anim) p.classList.add("ts-panel-enter");
+          p.querySelectorAll(".scramble-title").forEach(el => {
+            scrambleText(el, el.dataset.finalText || el.textContent);
+          });
+        }
+      });
+      renderTabsUI();
+    }
+
+    const SCEN_DATA = {
+      idle:     { vram: 1.4, gpu: 6,  nvenc: 0, warn: false },
+      workgame: { vram: 3.4, gpu: 24, nvenc: 1, warn: false },
+      twogames: { vram: 7.3, gpu: 92, nvenc: 2, warn: true }
+    };
+
+    function setScenario(key) {
+      activeScenario = key;
+      const s = SCEN_DATA[key];
+      const text = I18N[state.lang].scens[key];
+      document.getElementById("vramText").textContent = `${s.vram.toFixed(1)} / 8.0 GB`;
+      document.getElementById("gpuText").textContent = `${s.gpu}%`;
+      document.getElementById("nvencText").textContent = `${s.nvenc} / 2 CH`;
+      document.getElementById("seat2StateText").textContent = text;
+      document.getElementById("trayVram").textContent = `${s.vram.toFixed(1)} / 8.0 GB`;
+      document.getElementById("trayStatus").textContent = text;
+      document.getElementById("vramAlert").classList.toggle("hidden", !s.warn);
+
+      renderSegBar("vramSegs", Math.round((s.vram / 8) * 16), s.warn ? "on-warn" : "on-cyan");
+      renderSegBar("gpuSegs", Math.round((s.gpu / 100) * 16), s.gpu > 85 ? "on-warn" : "on-accent");
+      renderSegBar("nvencSegs", s.nvenc * 8, "on-accent");
+
+      scenarioBtns.forEach(b => {
+        const active = b.dataset.scenario === key;
+        b.style.background = active ? state.accent : "transparent";
+        b.style.color = active ? (isLightColor(state.accent) ? "#111313" : "#0b0d0d") : "#939e96";
+        b.style.fontWeight = active ? "700" : "600";
+      });
+    }
+
+    // Bind nav & scenarios
+    navBtns.forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
+    document.querySelectorAll("[data-tab-jump]").forEach(el => {
+      el.addEventListener("click", () => {
+        setTab(el.dataset.tabJump);
+        document.getElementById("trayPopup").classList.add("hidden");
+      });
+    });
+    scenarioBtns.forEach(b => b.addEventListener("click", () => setScenario(b.dataset.scenario)));
+
+    // Bind Settings controls
+    document.querySelectorAll(".lang-btn").forEach(b => {
+      b.addEventListener("click", () => {
+        state.lang = b.dataset.lang;
+        applyLang();
+        showToast(state.lang === "ru" ? "ЯЗЫК: РУССКИЙ" : "LANGUAGE: ENGLISH");
+      });
+    });
+
+    document.querySelectorAll(".ts-swatch").forEach(sw => {
+      sw.addEventListener("click", () => {
+        state.accent = sw.dataset.color;
+        applyTheme();
+      });
+    });
+    document.getElementById("customAccent").addEventListener("input", e => {
+      state.accent = e.target.value;
+      applyTheme();
+    });
+
+    document.getElementById("dimSlider").addEventListener("input", e => { state.dim = Number(e.target.value); applyTheme(); });
+    document.getElementById("blurSlider").addEventListener("input", e => { state.blur = Number(e.target.value); applyTheme(); });
+    document.getElementById("opacitySlider").addEventListener("input", e => { state.opacity = Number(e.target.value); applyTheme(); });
+    document.getElementById("pixelSizeSelect").addEventListener("change", e => {
+      state.pixelSize = Number(e.target.value);
+      resizeBg();
+      applyTheme();
+    });
+
+    document.getElementById("toggleFrameBtn").addEventListener("click", () => { state.frame = !state.frame; applyTheme(); });
+    document.getElementById("fxGlobeBtn").addEventListener("click", () => { state.globe = !state.globe; applyTheme(); });
+    document.getElementById("fxGridBtn").addEventListener("click", () => { state.grid = !state.grid; applyTheme(); });
+    document.getElementById("fxScanBtn").addEventListener("click", () => { state.scan = !state.scan; applyTheme(); });
+    document.getElementById("fxAnimBtn").addEventListener("click", () => { state.anim = !state.anim; applyTheme(); });
+
+    document.getElementById("resetThemeBtn").addEventListener("click", () => {
+      state = { ...DEFAULT_STATE };
+      resizeBg();
+      applyLang();
+      applyTheme();
+      showToast(state.lang === "ru" ? "СТИЛЬ СБРОШЕН" : "STYLE RESET");
+    });
+
+    // Other controls
+    let autostart = true;
+    document.getElementById("autostartBtn").addEventListener("click", () => {
+      autostart = !autostart;
+      document.getElementById("autoLabel").textContent = `AUTOSTART: ${autostart ? "ON" : "OFF"}`;
+      document.getElementById("autoSquare").style.background = autostart ? "var(--ts-lime)" : "#939e96";
+      showToast(`AUTOSTART: ${autostart ? "ON" : "OFF"}`);
+    });
+
+    document.querySelectorAll(".copy-btn").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(btn.dataset.copy); } catch {}
+        showToast(`COPIED: ${btn.dataset.copy}`);
+      });
+    });
+
+    const trayPopup = document.getElementById("trayPopup");
+    document.getElementById("toggleTrayBtn").addEventListener("click", () => trayPopup.classList.toggle("hidden"));
+    document.getElementById("closeTrayBtn").addEventListener("click", () => trayPopup.classList.add("hidden"));
+    document.getElementById("restartSeat2Btn").addEventListener("click", () => showToast("RESTARTING SEAT_02..."));
+    document.getElementById("trayRestartBtn").addEventListener("click", () => { trayPopup.classList.add("hidden"); showToast("SEAT_02 RESTARTED"); });
+    document.getElementById("regenShortcutsBtn").addEventListener("click", () => showToast("SEAT2-APPS SHORTCUTS UPDATED"));
+    document.getElementById("rollbackBtn").addEventListener("click", () => showToast("DWMFRAMEINTERVAL RESTORED"));
+    document.getElementById("trayRollbackBtn").addEventListener("click", () => { trayPopup.classList.add("hidden"); showToast("DWM RESTORED"); });
+    document.getElementById("finishWizardBtn").addEventListener("click", () => { setTab("overview"); showToast("SEAT_02 RUNNING // READY"); });
+
+    // Init
+    document.querySelectorAll(".scramble-title").forEach(el => el.dataset.finalText = el.textContent);
+    resizeBg();
+    window.addEventListener("resize", resizeBg);
+    applyLang();
+    applyTheme();
+    setTab("settings"); // open directly on the new Settings tab for review!
+    drawBg();
+  </script>
+</body>
+</html>

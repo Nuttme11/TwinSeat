@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TwinSeat.App/TwinSeat.App.csproj" />
+    <Project Path="src/TwinSeat.Core/TwinSeat.Core.csproj" />
+    <Project Path="src/TwinSeat.Profiles/TwinSeat.Profiles.csproj" />
+    <Project Path="src/TwinSeat.Streaming/TwinSeat.Streaming.csproj" />
+    <Project Path="src/TwinSeat.Win32/TwinSeat.Win32.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TwinSeat.Tests/TwinSeat.Tests.csproj" />
+  </Folder>
+</Solution>

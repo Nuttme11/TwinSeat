@@ -15,7 +15,7 @@ namespace TwinSeat.App;
 
 /// <summary>
 /// Main Host-mode window: WinForms tray icon + embedded WebView2 hosting the live Pixel Brutalist UI.
-/// Every button, badge, download, shortcut, firewall rule, and Child Session action executes real logic.
+/// Diagnostics run off the UI thread so startup is instant and the window never freezes.
 /// </summary>
 public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
 {
@@ -42,8 +42,19 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
     private readonly RestartBackoff _restartBackoff = new(maxRetries: 3, baseDelaySeconds: 3);
 
     private readonly WebView2 _webView = new() { Dock = DockStyle.Fill };
+    private readonly Label _loadingLabel = new()
+    {
+        Dock = DockStyle.Fill,
+        Text = "TWINSEAT/02 — ЗАГРУЗКА ИНТЕРФЕЙСА...",
+        ForeColor = Color.FromArgb(181, 255, 124),
+        BackColor = Color.FromArgb(17, 19, 19),
+        TextAlign = ContentAlignment.MiddleCenter,
+        Font = new Font("Consolas", 12, FontStyle.Bold)
+    };
     private readonly NotifyIcon _trayIcon;
-    private readonly System.Windows.Forms.Timer _statusTimer = new() { Interval = 2500 };
+    private readonly System.Windows.Forms.Timer _statusTimer = new() { Interval = 3000 };
+    private readonly EventWaitHandle _showWindowEvent;
+    private readonly CancellationTokenSource _cts = new();
 
     private AppConfig _config = new();
     private StreamingPortBlock _activePorts = new(PortAllocator.DefaultSeat2BasePort);
@@ -54,6 +65,11 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
     private bool _pendingSeatRestart;
     private bool _pendingSeatStop;
     private bool _isDownloadingSunshine;
+    private bool _isPushingStatus;
+    private bool _cachedFirewallOk;
+    private DateTimeOffset _firewallCheckedAtUtc = DateTimeOffset.MinValue;
+    private bool _cachedApolloDetected;
+    private DateTimeOffset _apolloCheckedAtUtc = DateTimeOffset.MinValue;
 
     public MainForm(bool startMinimized, AppLogger logger)
     {
@@ -62,6 +78,7 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
         _shortcutGenerator = new ShortcutGenerator(_isolationProvider);
         _updater = new GitHubReleaseUpdater(_http);
         _sunshineDownloader = new SunshineDownloader(_http);
+        _showWindowEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ShowWindowEventName);
 
         Text = $"TwinSeat/02 — v{Program.CurrentVersion}";
         Width = 1220;
@@ -71,15 +88,20 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
         StartPosition = FormStartPosition.CenterScreen;
 
         Controls.Add(_webView);
+        _webView.DefaultBackgroundColor = Color.FromArgb(17, 19, 19);
+        _webView.Visible = true;
 
         _trayIcon = BuildTrayIcon();
         _statusTimer.Tick += async (_, _) => await PushStatusAsync();
 
+        StartShowWindowListener();
+
         Load += async (_, _) =>
         {
-            await InitializeAsync();
             if (startMinimized)
                 HideToTray();
+
+            await InitializeAsync();
         };
 
         FormClosing += (_, e) =>
@@ -101,6 +123,22 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
     }
 
     bool WindowsSystemTools.INetworkProbe.IsTcpPortFree(int port) => _network.IsPortAvailable(port);
+
+    private void StartShowWindowListener()
+    {
+        var token = _cts.Token;
+        Task.Run(() =>
+        {
+            while (!token.IsCancellationRequested)
+            {
+                if (_showWindowEvent.WaitOne(500))
+                {
+                    if (!IsDisposed && IsHandleCreated)
+                        BeginInvoke(ShowFromTray);
+                }
+            }
+        }, token);
+    }
 
     private NotifyIcon BuildTrayIcon()
     {
@@ -127,76 +165,110 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
 
     private async Task InitializeAsync()
     {
-        _config = await _configStore.LoadAsync();
-        _logger.Info($"TwinSeat v{Program.CurrentVersion} started (elevated={WindowsSystemTools.IsElevated()}, os={WindowsChildSessionManager.GetWindowsEditionSummary()})");
-
-        var portResult = _portAllocator.Allocate(_config.BasePort);
-        if (portResult.IsSuccess)
-            _activePorts = portResult.Value!;
-        else
-            SetError(portResult.ErrorMessage);
-
-        _pipeServer.Start(cmd =>
+        try
         {
-            if (cmd.StartsWith("HEARTBEAT|", StringComparison.OrdinalIgnoreCase))
+            _config = await _configStore.LoadAsync();
+            _logger.Info($"TwinSeat v{Program.CurrentVersion} started (elevated={WindowsSystemTools.IsElevated()}, os={WindowsChildSessionManager.GetWindowsEditionSummary()})");
+
+            // Initialize WebView2 FIRST so UI appears immediately without waiting for netsh/nvidia-smi!
+            await InitializeWebViewAsync();
+
+            _trayIcon.DoubleClick += (_, _) => ShowFromTray();
+
+            // Start pipe & background port check off UI thread
+            _ = Task.Run(() =>
             {
-                var parts = cmd.Split('|');
-                _seatSunshineReportedRunning = parts.Length >= 3 && bool.TryParse(parts[2], out var r) && r;
-                if (_pendingSeatStop)
+                var portResult = _portAllocator.Allocate(_config.BasePort);
+                if (portResult.IsSuccess)
+                    _activePorts = portResult.Value!;
+                else
+                    SetError(portResult.ErrorMessage);
+            });
+
+            _pipeServer.Start(cmd =>
+            {
+                if (cmd.StartsWith("HEARTBEAT|", StringComparison.OrdinalIgnoreCase))
                 {
-                    _pendingSeatStop = false;
-                    return Task.FromResult("STOP");
+                    var parts = cmd.Split('|');
+                    _seatSunshineReportedRunning = parts.Length >= 3 && bool.TryParse(parts[2], out var r) && r;
+                    if (_pendingSeatStop) { _pendingSeatStop = false; return Task.FromResult("STOP"); }
+                    if (_pendingSeatRestart) { _pendingSeatRestart = false; return Task.FromResult("RESTART_SUNSHINE"); }
+                    return Task.FromResult("OK");
                 }
-                if (_pendingSeatRestart)
-                {
-                    _pendingSeatRestart = false;
-                    return Task.FromResult("RESTART_SUNSHINE");
-                }
-                return Task.FromResult("OK");
+                return Task.FromResult("UNKNOWN");
+            });
+
+            _statusTimer.Start();
+            _ = PushStatusAsync();
+
+            if (_config.AutoStartSeat2OnLaunch && _config.WizardCompleted && IsSunshineInstalled() && _sessionManager.IsChildSessionsSupported())
+            {
+                _logger.Info("Auto-starting Seat 2 on launch...");
+                _ = StartSeat2Async();
             }
-            return Task.FromResult("UNKNOWN");
-        });
 
-        _trayIcon.DoubleClick += (_, _) => ShowFromTray();
-
-        await InitializeWebViewAsync();
-        _statusTimer.Start();
-        await PushStatusAsync();
-
-        // Auto-start Seat 2 in background when already configured and ready
-        if (_config.AutoStartSeat2OnLaunch && _config.WizardCompleted && IsSunshineInstalled() && _sessionManager.IsChildSessionsSupported())
-        {
-            _logger.Info("Auto-starting Seat 2 on launch...");
-            _ = StartSeat2Async();
+            if (_config.AutoCheckUpdates && !string.IsNullOrWhiteSpace(_config.GitHubRepo))
+                _ = CheckForUpdatesAsync(notifyUser: false);
         }
-
-        if (_config.AutoCheckUpdates && !string.IsNullOrWhiteSpace(_config.GitHubRepo))
-            _ = CheckForUpdatesAsync(notifyUser: false);
+        catch (Exception ex)
+        {
+            SetError($"Startup error: {ex.Message}");
+            _loadingLabel.Text = $"ОШИБКА ЗАПУСКА:\n{ex.Message}\n\nЛог: {_logger.LogFilePath}";
+        }
     }
 
     private async Task InitializeWebViewAsync()
     {
-        try
+        var foldersToTry = new[]
         {
-            var userDataFolder = Path.Combine(TwinSeatPaths.RootDir, "webview2");
-            var env = await CoreWebView2Environment.CreateAsync(userDataFolder: userDataFolder);
-            await _webView.EnsureCoreWebView2Async(env);
+            Path.Combine(TwinSeatPaths.RootDir, "webview2"),
+            Path.Combine(Path.GetTempPath(), $"TwinSeat-WebView2-{Environment.UserName}")
+        };
 
-            _webView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
-            _webView.CoreWebView2.Settings.IsStatusBarEnabled = false;
-            _webView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
-
-            _webView.CoreWebView2.NavigateToString(LoadEmbeddedUiHtml());
-        }
-        catch (Exception ex)
+        Exception? lastEx = null;
+        foreach (var folder in foldersToTry)
         {
-            SetError($"WebView2 init failed: {ex.Message}");
-            MessageBox.Show(
-                $"Не удалось запустить WebView2 Runtime.\nУстанови Microsoft Edge WebView2 Runtime.\n\n{ex.Message}",
-                "TwinSeat/02",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Warning);
+            try
+            {
+                Directory.CreateDirectory(folder);
+                var env = await CoreWebView2Environment.CreateAsync(userDataFolder: folder);
+                await _webView.EnsureCoreWebView2Async(env);
+
+                _webView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
+                _webView.CoreWebView2.Settings.IsStatusBarEnabled = false;
+                _webView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
+                _webView.CoreWebView2.NavigationCompleted += (_, ev) =>
+                {
+                    _logger.Info($"WebView2 NavigationCompleted (ok={ev.IsSuccess}, err={ev.WebErrorStatus})");
+                    if (!ev.IsSuccess)
+                        _logger.Warn($"Navigation failed: {ev.WebErrorStatus}");
+                };
+
+                // Write embedded HTML to local file and navigate to file:// (more reliable than NavigateToString)
+                var uiDir = Path.Combine(TwinSeatPaths.RootDir, "ui");
+                Directory.CreateDirectory(uiDir);
+                var uiFile = Path.Combine(uiDir, "index.html");
+                await File.WriteAllTextAsync(uiFile, LoadEmbeddedUiHtml());
+                _webView.CoreWebView2.Navigate(new Uri(uiFile).AbsoluteUri);
+                _logger.Info($"WebView2 initialized (data={folder}, ui={uiFile})");
+                return;
+            }
+            catch (Exception ex)
+            {
+                lastEx = ex;
+                _logger.Warn($"WebView2 init attempt failed for '{folder}': {ex.Message}");
+            }
         }
+
+        SetError($"WebView2 init failed: {lastEx?.Message}");
+        _loadingLabel.Text =
+            $"Не удалось запустить Microsoft Edge WebView2 Runtime.\n" +
+            $"Скачай и установи Evergreen Standalone Installer:\n" +
+            $"https://developer.microsoft.com/microsoft-edge/webview2/\n\n" +
+            $"Ошибка: {lastEx?.Message}";
+        _loadingLabel.ForeColor = Color.FromArgb(255, 209, 102);
+        if (!Controls.Contains(_loadingLabel)) Controls.Add(_loadingLabel);
+        _loadingLabel.BringToFront();
     }
 
     private async void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -210,8 +282,9 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
             switch (action)
             {
                 case "ready":
+                    _logger.Info("UI ready signal received.");
                     await SendToUiAsync("init", new { config = _config, version = Program.CurrentVersion });
-                    await PushStatusAsync();
+                    _ = PushStatusAsync();
                     break;
 
                 case "saveTheme":
@@ -257,7 +330,7 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                         if (_config.ApplyDwm60FpsTweak && WindowsSystemTools.IsElevated())
                             _dwmTweaks.ApplyDwmFrameIntervalForFps(fps);
                         await SendToastAsync($"TARGET FPS: {fps}");
-                        await PushStatusAsync();
+                        _ = PushStatusAsync();
                     }
                     break;
 
@@ -267,14 +340,12 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                         var id = idEl.GetString() ?? "";
                         if (Enum.TryParse<AppIsolationMode>(modeEl.GetString(), ignoreCase: true, out var mode))
                         {
-                            var updated = _config.Profiles
-                                .Select(p => p.Id == id ? p with { Mode = mode } : p)
-                                .ToList();
+                            var updated = _config.Profiles.Select(p => p.Id == id ? p with { Mode = mode } : p).ToList();
                             _config = _config with { Profiles = updated };
                             await _configStore.SaveAsync(_config);
                             _logger.Info($"Profile '{id}' mode updated to {mode}");
                             await SendToastAsync($"SAVED: {id.ToUpperInvariant()} → {mode}");
-                            await PushStatusAsync();
+                            _ = PushStatusAsync();
                         }
                     }
                     break;
@@ -282,8 +353,7 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                 case "launchProfile":
                     if (root.TryGetProperty("id", out var lIdEl))
                     {
-                        var id = lIdEl.GetString() ?? "";
-                        var spec = _config.Profiles.FirstOrDefault(p => p.Id == id);
+                        var spec = _config.Profiles.FirstOrDefault(p => p.Id == lIdEl.GetString());
                         if (spec is not null)
                         {
                             var res = _isolationProvider.Launch(spec, TwinSeatPaths.ProfilesRootDir);
@@ -297,10 +367,11 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                     break;
 
                 case "configureFirewall":
-                    var fwRes = WindowsSystemTools.ConfigureFirewallRules(_activePorts);
+                    var fwRes = await Task.Run(() => WindowsSystemTools.ConfigureFirewallRules(_activePorts));
+                    _firewallCheckedAtUtc = DateTimeOffset.MinValue;
                     _logger.Info($"Firewall configure: ok={fwRes.IsSuccess} {fwRes.ErrorMessage}");
                     await SendToastAsync(fwRes.IsSuccess ? "FIREWALL RULES APPLIED (LAN+TAILSCALE)" : fwRes.ErrorMessage!);
-                    await PushStatusAsync();
+                    _ = PushStatusAsync();
                     break;
 
                 case "restartAsAdmin":
@@ -310,7 +381,7 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                     break;
 
                 case "openSunshineUi":
-                    OpenSunshineWebUi();
+                    WindowsSystemTools.OpenUrl($"https://localhost:{_activePorts.WebUiPort}");
                     break;
 
                 case "openLogsFolder":
@@ -339,10 +410,10 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                     break;
 
                 case "regenShortcuts":
-                    var scRes = _shortcutGenerator.GenerateAll(
+                    var scRes = await Task.Run(() => _shortcutGenerator.GenerateAll(
                         _config.Profiles,
                         TwinSeatPaths.Seat2AppsShortcutDir,
-                        TwinSeatPaths.ProfilesRootDir);
+                        TwinSeatPaths.ProfilesRootDir));
                     _logger.Info($"Shortcuts rebuilt: count={scRes.Value} err={scRes.ErrorMessage}");
                     await SendToastAsync(scRes.IsSuccess ? $"SHORTCUTS CREATED: {scRes.Value}" : scRes.ErrorMessage!);
                     break;
@@ -396,7 +467,7 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
         finally
         {
             _isDownloadingSunshine = false;
-            await PushStatusAsync();
+            _ = PushStatusAsync();
         }
     }
 
@@ -404,57 +475,38 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
     {
         if (!IsSunshineInstalled())
         {
-            SetError("Portable Sunshine not installed yet. Click 'DOWNLOAD SUNSHINE' in Wizard or Overview.");
+            SetError("Portable Sunshine not installed yet. Downloading automatically...");
             await SendToastAsync("SUNSHINE NOT FOUND — DOWNLOADING...");
             await DownloadSunshineAsync();
-            if (!IsSunshineInstalled())
-                return;
+            if (!IsSunshineInstalled()) return;
         }
 
         if (_config.ApplyDwm60FpsTweak)
         {
             var dwmRes = _dwmTweaks.ApplyDwmFrameIntervalForFps(_config.TargetFps);
-            if (!dwmRes.IsSuccess)
-                _logger.Warn($"DWM tweak skipped: {dwmRes.ErrorMessage}");
+            if (!dwmRes.IsSuccess) _logger.Warn($"DWM tweak skipped: {dwmRes.ErrorMessage}");
         }
 
         if (_config.AutoConfigureFirewall && WindowsSystemTools.IsElevated() && !WindowsSystemTools.IsFirewallConfigured())
         {
-            var fw = WindowsSystemTools.ConfigureFirewallRules(_activePorts);
+            var fw = await Task.Run(() => WindowsSystemTools.ConfigureFirewallRules(_activePorts));
+            _firewallCheckedAtUtc = DateTimeOffset.MinValue;
             if (!fw.IsSuccess) _logger.Warn(fw.ErrorMessage!);
         }
 
-        // Write conflict-free sunshine.conf before starting Seat 2
         var confRes = await _sunshine.EnsureConfigAsync(_config, _activePorts, _network.DetectTailscaleIpv4());
-        if (!confRes.IsSuccess)
-        {
-            SetError(confRes.ErrorMessage);
-            await SendToastAsync(confRes.ErrorMessage!);
-            return;
-        }
+        if (!confRes.IsSuccess) { SetError(confRes.ErrorMessage); await SendToastAsync(confRes.ErrorMessage!); return; }
 
         var sessionRes = await _sessionManager.StartOrAttachSeat2Async();
-        if (!sessionRes.IsSuccess)
-        {
-            SetError(sessionRes.ErrorMessage);
-            await SendToastAsync(sessionRes.ErrorMessage!);
-            await PushStatusAsync();
-            return;
-        }
+        if (!sessionRes.IsSuccess) { SetError(sessionRes.ErrorMessage); await SendToastAsync(sessionRes.ErrorMessage!); _ = PushStatusAsync(); return; }
 
-        // Spawn TwinSeat.exe --seat inside the active Child Session so Sunshine runs on Seat 2's desktop
         var childId = _sessionManager.FindActiveChildSessionId();
         var exePath = Environment.ProcessPath ?? Application.ExecutablePath;
         if (childId.HasValue)
         {
             var spawnRes = _sessionManager.LaunchProcessInSession(childId.Value, exePath, "--seat");
-            if (spawnRes.IsSuccess)
-                _logger.Info($"Spawned Seat-agent inside Child Session #{childId.Value}");
-            else
-            {
-                _logger.Warn($"Could not spawn Seat-agent via WTSQueryUserToken: {spawnRes.ErrorMessage}");
-                SetError(spawnRes.ErrorMessage);
-            }
+            if (spawnRes.IsSuccess) _logger.Info($"Spawned Seat-agent inside Child Session #{childId.Value}");
+            else { _logger.Warn(spawnRes.ErrorMessage!); SetError(spawnRes.ErrorMessage); }
         }
         else
         {
@@ -463,41 +515,30 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
 
         _config = _config with { WizardCompleted = true };
         await _configStore.SaveAsync(_config);
-
         _restartBackoff.Reset();
         _lastError = null;
         await SendToastAsync("SEAT_02 LAUNCHED");
-        await PushStatusAsync();
+        _ = PushStatusAsync();
     }
 
     private async Task StopSeat2Async()
     {
-        if (_pipeServer.IsConnected)
-            _pendingSeatStop = true;
-
+        if (_pipeServer.IsConnected) _pendingSeatStop = true;
         await Task.Delay(400);
         await _sessionManager.StopSeat2Async();
         await _sunshine.StopAsync();
         _seatSunshineReportedRunning = false;
         _logger.Info("Seat 2 stopped.");
         await SendToastAsync("SEAT_02 STOPPED");
-        await PushStatusAsync();
+        _ = PushStatusAsync();
     }
 
     private async Task RestartSeat2Async()
     {
-        if (_pipeServer.IsConnected)
-        {
-            _pendingSeatRestart = true;
-            await SendToastAsync("RESTARTING SUNSHINE SEAT_02...");
-            return;
-        }
-
+        if (_pipeServer.IsConnected) { _pendingSeatRestart = true; await SendToastAsync("RESTARTING SUNSHINE SEAT_02..."); return; }
         var delay = _restartBackoff.NextDelay();
         await StopSeat2Async();
-        if (delay.HasValue)
-            await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(delay.Value.TotalMilliseconds, 1500)));
-
+        if (delay.HasValue) await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(delay.Value.TotalMilliseconds, 1500)));
         await StartSeat2Async();
     }
 
@@ -513,18 +554,12 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
     {
         if (string.IsNullOrWhiteSpace(_config.GitHubRepo))
         {
-            if (notifyUser)
-                await SendToastAsync("SET GITHUB REPO (owner/repo) FIRST");
+            if (notifyUser) await SendToastAsync("SET GITHUB REPO (owner/repo) FIRST");
             return;
         }
 
         var res = await _updater.CheckForUpdateAsync(_config.GitHubRepo, Program.CurrentVersion);
-        if (!res.IsSuccess)
-        {
-            if (notifyUser)
-                await SendToastAsync(res.ErrorMessage!);
-            return;
-        }
+        if (!res.IsSuccess) { if (notifyUser) await SendToastAsync(res.ErrorMessage!); return; }
 
         _latestUpdate = res.Value;
         await SendToUiAsync("updateInfo", _latestUpdate);
@@ -538,47 +573,20 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
         {
             await SendToastAsync($"UP TO DATE: v{Program.CurrentVersion}");
         }
-
-        await PushStatusAsync();
     }
 
     private async Task ApplyUpdateAsync()
     {
-        if (_latestUpdate is not { UpdateAvailable: true })
-        {
-            await SendToastAsync("NO UPDATE READY");
-            return;
-        }
-
+        if (_latestUpdate is not { UpdateAvailable: true }) { await SendToastAsync("NO UPDATE READY"); return; }
         await SendToastAsync($"DOWNLOADING v{_latestUpdate.LatestVersion}...");
         var dl = await _updater.DownloadAndVerifyAsync(_latestUpdate, TwinSeatPaths.UpdatesDir);
-        if (!dl.IsSuccess)
-        {
-            await SendToastAsync(dl.ErrorMessage!);
-            return;
-        }
-
-        var currentExe = Environment.ProcessPath ?? Application.ExecutablePath;
-        var swap = GitHubReleaseUpdater.LaunchSelfSwapScript(
-            dl.Value!,
-            currentExe,
-            Environment.ProcessId,
-            TwinSeatPaths.UpdatesDir);
-
-        if (!swap.IsSuccess)
-        {
-            await SendToastAsync(swap.ErrorMessage!);
-            return;
-        }
-
+        if (!dl.IsSuccess) { await SendToastAsync(dl.ErrorMessage!); return; }
+        var swap = GitHubReleaseUpdater.LaunchSelfSwapScript(dl.Value!, Environment.ProcessPath ?? Application.ExecutablePath, Environment.ProcessId, TwinSeatPaths.UpdatesDir);
+        if (!swap.IsSuccess) { await SendToastAsync(swap.ErrorMessage!); return; }
         await ExitAppAsync();
     }
 
-    private void OpenSunshineWebUi()
-    {
-        var url = $"https://localhost:{_activePorts.WebUiPort}";
-        WindowsSystemTools.OpenUrl(url);
-    }
+    private void OpenSunshineWebUi() => WindowsSystemTools.OpenUrl($"https://localhost:{_activePorts.WebUiPort}");
 
     private void CopyMoonlightAddress()
     {
@@ -594,106 +602,123 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
     private void SetError(string? message)
     {
         _lastError = message;
-        if (!string.IsNullOrWhiteSpace(message))
-            _logger.Error(message);
+        if (!string.IsNullOrWhiteSpace(message)) _logger.Error(message);
     }
 
     private async Task PushStatusAsync()
     {
-        var gpu = await _telemetry.ReadGpuAsync();
-        var childId = _sessionManager.FindActiveChildSessionId();
-        var sunshineDir = SunshineHostManager.ResolveSunshineDir(_config);
-        var profiles = _config.Profiles.Select(p =>
+        if (_isPushingStatus || IsDisposed) return;
+        _isPushingStatus = true;
+        try
         {
-            var resolved = CliProfileIsolationProvider.ResolveExecutablePath(p);
-            return new ProfileRuntimeInfo(
-                p.Id,
-                p.DisplayName,
-                p.Mode,
-                p.ExecutableName,
-                resolved,
-                p.Mode == AppIsolationMode.NativeDirect || resolved is not null,
-                _isolationProvider.BuildArguments(p, TwinSeatPaths.ProfilesRootDir));
-        }).ToList();
+            // Run ALL slow OS probes off the UI thread so the window stays silky smooth!
+            var snapshot = await Task.Run(async () =>
+            {
+                var gpu = await _telemetry.ReadGpuAsync();
+                var now = DateTimeOffset.UtcNow;
 
-        var snapshot = new RuntimeStatusSnapshot(
-            AppVersion: Program.CurrentVersion,
-            OsDescription: WindowsChildSessionManager.GetWindowsEditionSummary(),
-            IsElevated: WindowsSystemTools.IsElevated(),
-            IsWindows11ProSupported: _sessionManager.IsChildSessionsSupported(),
-            IsChildSessionEnabled: _sessionManager.IsChildSessionsEnabled(),
-            ChildSessionId: childId,
-            IsSeat2Running: childId.HasValue,
-            IsSunshineInstalled: File.Exists(Path.Combine(sunshineDir, "sunshine.exe")),
-            SunshinePath: sunshineDir,
-            IsSunshineRunning: _seatSunshineReportedRunning || _sunshine.IsRunning,
-            IsApolloDetected: WindowsSystemTools.IsApolloOrMainSunshineDetected(this),
-            IsPipeConnected: _pipeServer.IsConnected,
-            IsFirewallConfigured: WindowsSystemTools.IsFirewallConfigured(),
-            TailscaleIp: _network.DetectTailscaleIpv4(),
-            ActiveBasePort: _activePorts.HttpPort,
-            TargetFps: _config.TargetFps,
-            HasDwmBackup: _dwmTweaks.HasBackup(),
-            DwmIntervalMs: WindowsSystemTools.ReadCurrentDwmIntervalMs(),
-            Gpu: gpu,
-            LatestAvailableVersion: _latestUpdate is { UpdateAvailable: true } ? _latestUpdate.LatestVersion : null,
-            LastError: _lastError,
-            SharedFolders: CliProfileIsolationProvider.DiscoverSharedFolders(),
-            Profiles: profiles,
-            RecentLogs: _logger.GetRecentLines());
+                if (now - _firewallCheckedAtUtc > TimeSpan.FromSeconds(30))
+                {
+                    _cachedFirewallOk = WindowsSystemTools.IsFirewallConfigured();
+                    _firewallCheckedAtUtc = now;
+                }
+                if (now - _apolloCheckedAtUtc > TimeSpan.FromSeconds(15))
+                {
+                    _cachedApolloDetected = WindowsSystemTools.IsApolloOrMainSunshineDetected(this);
+                    _apolloCheckedAtUtc = now;
+                }
 
-        await SendToUiAsync("status", snapshot);
+                var childId = _sessionManager.FindActiveChildSessionId();
+                var sunshineDir = SunshineHostManager.ResolveSunshineDir(_config);
+                var profiles = _config.Profiles.Select(p =>
+                {
+                    var resolved = CliProfileIsolationProvider.ResolveExecutablePath(p);
+                    return new ProfileRuntimeInfo(
+                        p.Id, p.DisplayName, p.Mode, p.ExecutableName, resolved,
+                        p.Mode == AppIsolationMode.NativeDirect || resolved is not null,
+                        _isolationProvider.BuildArguments(p, TwinSeatPaths.ProfilesRootDir));
+                }).ToList();
+
+                return new RuntimeStatusSnapshot(
+                    AppVersion: Program.CurrentVersion,
+                    OsDescription: WindowsChildSessionManager.GetWindowsEditionSummary(),
+                    IsElevated: WindowsSystemTools.IsElevated(),
+                    IsWindows11ProSupported: _sessionManager.IsChildSessionsSupported(),
+                    IsChildSessionEnabled: _sessionManager.IsChildSessionsEnabled(),
+                    ChildSessionId: childId,
+                    IsSeat2Running: childId.HasValue,
+                    IsSunshineInstalled: File.Exists(Path.Combine(sunshineDir, "sunshine.exe")),
+                    SunshinePath: sunshineDir,
+                    IsSunshineRunning: _seatSunshineReportedRunning || _sunshine.IsRunning,
+                    IsApolloDetected: _cachedApolloDetected,
+                    IsPipeConnected: _pipeServer.IsConnected,
+                    IsFirewallConfigured: _cachedFirewallOk,
+                    TailscaleIp: _network.DetectTailscaleIpv4(),
+                    ActiveBasePort: _activePorts.HttpPort,
+                    TargetFps: _config.TargetFps,
+                    HasDwmBackup: _dwmTweaks.HasBackup(),
+                    DwmIntervalMs: WindowsSystemTools.ReadCurrentDwmIntervalMs(),
+                    Gpu: gpu,
+                    LatestAvailableVersion: _latestUpdate is { UpdateAvailable: true } ? _latestUpdate.LatestVersion : null,
+                    LastError: _lastError,
+                    SharedFolders: CliProfileIsolationProvider.DiscoverSharedFolders(),
+                    Profiles: profiles,
+                    RecentLogs: _logger.GetRecentLines());
+            });
+
+            await SendToUiAsync("status", snapshot);
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn($"PushStatusAsync error: {ex.Message}");
+        }
+        finally
+        {
+            _isPushingStatus = false;
+        }
     }
 
-    private async Task SendToastAsync(string message) =>
-        await SendToUiAsync("toast", new { message });
+    private Task SendToastAsync(string message) => SendToUiAsync("toast", new { message });
 
-    private async Task SendToUiAsync(string type, object? payload)
+    private Task SendToUiAsync(string type, object? payload)
     {
-        if (IsDisposed || _webView.CoreWebView2 is null) return;
+        if (IsDisposed || _webView.CoreWebView2 is null) return Task.CompletedTask;
         try
         {
             var json = JsonSerializer.Serialize(new { type, payload }, JsonOpts);
-            if (InvokeRequired)
-                BeginInvoke(() => _webView.CoreWebView2?.PostWebMessageAsJson(json));
-            else
-                _webView.CoreWebView2.PostWebMessageAsJson(json);
+            if (InvokeRequired) BeginInvoke(() => _webView.CoreWebView2?.PostWebMessageAsJson(json));
+            else _webView.CoreWebView2.PostWebMessageAsJson(json);
         }
         catch { }
-        await Task.CompletedTask;
+        return Task.CompletedTask;
     }
 
     private async Task SetUiPausedAsync(bool paused)
     {
         if (_webView.CoreWebView2 is null) return;
-        try
-        {
-            await _webView.CoreWebView2.ExecuteScriptAsync($"window.__twinseatPaused = {(paused ? "true" : "false")};");
-        }
-        catch { }
+        try { await _webView.CoreWebView2.ExecuteScriptAsync($"window.__twinseatPaused = {(paused ? "true" : "false")};"); } catch { }
     }
 
-    private async void HideToTray()
-    {
-        Hide();
-        await SetUiPausedAsync(true);
-    }
+    private async void HideToTray() { Hide(); await SetUiPausedAsync(true); }
 
     private async void ShowFromTray()
     {
         Show();
         WindowState = FormWindowState.Normal;
+        BringToFront();
         Activate();
         await SetUiPausedAsync(false);
-        await PushStatusAsync();
+        _ = PushStatusAsync();
     }
 
     private async Task ExitAppAsync()
     {
         _allowExit = true;
+        _cts.Cancel();
         _statusTimer.Stop();
         _pipeServer.Dispose();
         await _sunshine.StopAsync();
+        _showWindowEvent.Dispose();
         _trayIcon.Visible = false;
         _trayIcon.Dispose();
         _http.Dispose();
@@ -709,13 +734,8 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
         if (resName is not null)
         {
             using var stream = asm.GetManifestResourceStream(resName);
-            if (stream is not null)
-            {
-                using var reader = new StreamReader(stream);
-                return reader.ReadToEnd();
-            }
+            if (stream is not null) using (var reader = new StreamReader(stream)) return reader.ReadToEnd();
         }
-
         return "<!DOCTYPE html><html><body style='background:#111;color:#b5ff7c;font-family:monospace;padding:24px'>TwinSeat UI resource missing.</body></html>";
     }
 }

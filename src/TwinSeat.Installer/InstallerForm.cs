@@ -14,41 +14,93 @@ using TwinSeat.Win32;
 namespace TwinSeat.Installer;
 
 /// <summary>
-/// Pixel Brutalist WebView2 Installer for TwinSeat/02.
-/// Installs TwinSeat.exe (offline sibling file or latest verified GitHub Release),
-/// optionally downloads portable Sunshine, configures shortcuts, autostart, Firewall, and DWM tweak.
+/// Hardened Pixel Brutalist WebView2 Installer for TwinSeat/02.
 /// </summary>
 public sealed class InstallerForm : Form
 {
+    private const string CurrentInstallerVersion = "0.2.1";
+    private readonly string _logPath;
     private readonly WebView2 _webView = new() { Dock = DockStyle.Fill };
+    private readonly Label _loadingLabel = new()
+    {
+        Dock = DockStyle.Fill,
+        Text = "TWINSEAT/02 INSTALLER — ЗАГРУЗКА...",
+        ForeColor = Color.FromArgb(181, 255, 124),
+        BackColor = Color.FromArgb(17, 19, 19),
+        TextAlign = ContentAlignment.MiddleCenter,
+        Font = new Font("Consolas", 12, FontStyle.Bold)
+    };
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromMinutes(10) };
     private readonly WindowsNetworkInspector _network = new();
     private readonly WindowsChildSessionManager _session = new();
     private string? _installedExePath;
 
-    public InstallerForm()
+    public InstallerForm(string logPath)
     {
-        Text = "TwinSeat/02 — Installer";
+        _logPath = logPath;
+        Text = $"TwinSeat/02 — Installer v{CurrentInstallerVersion}";
         Width = 920;
         Height = 640;
         MinimumSize = new Size(760, 560);
-        FormBorderStyle = FormBorderStyle.Sizable;
         BackColor = Color.FromArgb(17, 19, 19);
         StartPosition = FormStartPosition.CenterScreen;
 
         Controls.Add(_webView);
+        _webView.DefaultBackgroundColor = Color.FromArgb(17, 19, 19);
+        _webView.Visible = true;
+
         Load += async (_, _) => await InitAsync();
+    }
+
+    private void Log(string msg)
+    {
+        try { File.AppendAllText(_logPath, $"[{DateTime.Now:HH:mm:ss}] {msg}{Environment.NewLine}"); } catch { }
     }
 
     private async Task InitAsync()
     {
-        var userData = Path.Combine(Path.GetTempPath(), "TwinSeat-Installer-WebView2");
-        var env = await CoreWebView2Environment.CreateAsync(userDataFolder: userData);
-        await _webView.EnsureCoreWebView2Async(env);
-        _webView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
-        _webView.CoreWebView2.Settings.IsStatusBarEnabled = false;
-        _webView.CoreWebView2.WebMessageReceived += OnMessage;
-        _webView.CoreWebView2.NavigateToString(LoadHtml());
+        Log($"Installer v{CurrentInstallerVersion} started (elevated={WindowsSystemTools.IsElevated()})");
+
+        var folders = new[]
+        {
+            Path.Combine(Path.GetTempPath(), $"TwinSeat-Installer-WV2-{Environment.UserName}"),
+            Path.Combine(TwinSeatPaths.RootDir, "installer-wv2")
+        };
+
+        Exception? lastEx = null;
+        foreach (var folder in folders)
+        {
+            try
+            {
+                Directory.CreateDirectory(folder);
+                var env = await CoreWebView2Environment.CreateAsync(userDataFolder: folder);
+                await _webView.EnsureCoreWebView2Async(env);
+                _webView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
+                _webView.CoreWebView2.Settings.IsStatusBarEnabled = false;
+                _webView.CoreWebView2.WebMessageReceived += OnMessage;
+                _webView.CoreWebView2.NavigationCompleted += (_, ev) =>
+                {
+                    Log($"Installer WebView2 NavigationCompleted ok={ev.IsSuccess} err={ev.WebErrorStatus}");
+                };
+                var uiFile = Path.Combine(folder, "installer.html");
+                await File.WriteAllTextAsync(uiFile, LoadHtml());
+                _webView.CoreWebView2.Navigate(new Uri(uiFile).AbsoluteUri);
+                return;
+            }
+            catch (Exception ex)
+            {
+                lastEx = ex;
+                Log($"WebView2 attempt failed ({folder}): {ex.Message}");
+            }
+        }
+
+        _loadingLabel.ForeColor = Color.FromArgb(255, 209, 102);
+        _loadingLabel.Text =
+            "Для установщика нужен Microsoft Edge WebView2 Runtime.\n" +
+            "https://developer.microsoft.com/microsoft-edge/webview2/\n\n" +
+            $"Ошибка: {lastEx?.Message}";
+        if (!Controls.Contains(_loadingLabel)) Controls.Add(_loadingLabel);
+        _loadingLabel.BringToFront();
     }
 
     private async void OnMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -72,7 +124,7 @@ public sealed class InstallerForm : Form
                         win11Pro = _session.IsChildSessionsSupported(),
                         elevated = WindowsSystemTools.IsElevated(),
                         tailscaleIp = _network.DetectTailscaleIpv4(),
-                        version = "0.2.0"
+                        version = CurrentInstallerVersion
                     });
                     break;
 
@@ -91,21 +143,35 @@ public sealed class InstallerForm : Form
                     break;
 
                 case "install":
-                    var dir = root.GetProperty("installDir").GetString() ?? "";
-                    var desktopSc = root.GetProperty("desktopShortcut").GetBoolean();
-                    var startSc = root.GetProperty("startMenuShortcut").GetBoolean();
-                    var autostart = root.GetProperty("autostart").GetBoolean();
-                    var dlSunshine = root.GetProperty("downloadSunshine").GetBoolean();
-                    var applyDwm = root.GetProperty("applyDwm").GetBoolean();
-                    var configFw = root.GetProperty("configureFirewall").GetBoolean();
-                    await RunInstallAsync(dir, desktopSc, startSc, autostart, dlSunshine, applyDwm, configFw);
+                    await RunInstallAsync(
+                        root.GetProperty("installDir").GetString() ?? "",
+                        root.GetProperty("desktopShortcut").GetBoolean(),
+                        root.GetProperty("startMenuShortcut").GetBoolean(),
+                        root.GetProperty("autostart").GetBoolean(),
+                        root.GetProperty("downloadSunshine").GetBoolean(),
+                        root.GetProperty("applyDwm").GetBoolean(),
+                        root.GetProperty("configureFirewall").GetBoolean());
                     break;
 
                 case "launchApp":
                     if (!string.IsNullOrWhiteSpace(_installedExePath) && File.Exists(_installedExePath))
                     {
-                        Process.Start(new ProcessStartInfo { FileName = _installedExePath, UseShellExecute = true });
-                        Application.Exit();
+                        Log($"Launching installed app: {_installedExePath}");
+                        var proc = Process.Start(new ProcessStartInfo
+                        {
+                            FileName = _installedExePath,
+                            Arguments = "--host",
+                            WorkingDirectory = Path.GetDirectoryName(_installedExePath) ?? "",
+                            UseShellExecute = true
+                        });
+                        if (proc is null)
+                            await SendAsync("error", new { message = "Не удалось запустить TwinSeat.exe." });
+                        else
+                            Application.Exit();
+                    }
+                    else
+                    {
+                        await SendAsync("error", new { message = $"Файл не найден: {_installedExePath}" });
                     }
                     break;
 
@@ -116,6 +182,7 @@ public sealed class InstallerForm : Form
         }
         catch (Exception ex)
         {
+            Log($"Message error: {ex}");
             await SendAsync("error", new { message = ex.Message });
         }
     }
@@ -135,10 +202,21 @@ public sealed class InstallerForm : Form
             Directory.CreateDirectory(installDir);
             TwinSeatPaths.EnsureBaseDirectories();
 
+            // Stop any running TwinSeat instance before overwriting the executable
+            foreach (var proc in Process.GetProcessesByName("TwinSeat"))
+            {
+                try
+                {
+                    await ProgressAsync(8, $"Остановка запущенного TwinSeat (PID {proc.Id})...");
+                    proc.Kill(entireProcessTree: true);
+                    proc.WaitForExit(3000);
+                }
+                catch { }
+            }
+
             var targetExe = Path.Combine(installDir, "TwinSeat.exe");
             var localSibling = Path.Combine(AppContext.BaseDirectory, "TwinSeat.exe");
 
-            // 1. Copy sibling TwinSeat.exe if bundled offline, otherwise download verified GitHub Release
             if (File.Exists(localSibling) && !string.Equals(localSibling, targetExe, StringComparison.OrdinalIgnoreCase))
             {
                 await ProgressAsync(25, "Копирование локального TwinSeat.exe...");
@@ -163,37 +241,31 @@ public sealed class InstallerForm : Form
                     return;
                 }
 
-                File.Move(dl.Value!, targetExe, overwrite: true);
+                File.Copy(dl.Value!, targetExe, overwrite: true);
+                try { File.Delete(dl.Value!); } catch { }
             }
 
             _installedExePath = targetExe;
+            Log($"Installed TwinSeat.exe to {targetExe}");
             await ProgressAsync(48, "TwinSeat.exe установлен и проверен.");
 
-            // 2. Optional portable Sunshine download
             if (downloadSunshine)
             {
                 var dlSun = new SunshineDownloader(_http);
-                var p = new Progress<(int Percent, string Status)>(x =>
-                {
-                    var mapped = 50 + (int)(x.Percent * 0.30);
-                    _ = ProgressAsync(mapped, x.Status);
-                });
+                var p = new Progress<(int Percent, string Status)>(x => _ = ProgressAsync(50 + (int)(x.Percent * 0.30), x.Status));
                 var sunRes = await dlSun.DownloadAndExtractPortableAsync(TwinSeatPaths.SunshineDir, p);
                 if (!sunRes.IsSuccess)
                     await ProgressAsync(78, $"[WARN] Sunshine: {sunRes.ErrorMessage}");
             }
 
-            // 3. Generate initial config.json with safe conflict-free Sunshine config
             await ProgressAsync(82, "Создание конфигурации (порты 48984–49010)...");
             var store = new ConfigStore(TwinSeatPaths.ConfigPath);
             var cfg = await store.LoadAsync();
             cfg = cfg with { AutostartEnabled = autostart, ApplyDwm60FpsTweak = applyDwm, AutoConfigureFirewall = configureFirewall };
             await store.SaveAsync(cfg);
 
-            var sunMgr = new SunshineHostManager();
-            await sunMgr.EnsureConfigAsync(cfg, new StreamingPortBlock(cfg.BasePort), _network.DetectTailscaleIpv4());
+            await new SunshineHostManager().EnsureConfigAsync(cfg, new StreamingPortBlock(cfg.BasePort), _network.DetectTailscaleIpv4());
 
-            // 4. Optional DWM 60 FPS tweak & Firewall rules
             if (applyDwm && WindowsSystemTools.IsElevated())
             {
                 await ProgressAsync(86, "Применение DWMFRAMEINTERVAL (60 FPS + бэкап)...");
@@ -202,11 +274,10 @@ public sealed class InstallerForm : Form
 
             if (configureFirewall && WindowsSystemTools.IsElevated())
             {
-                await ProgressAsync(89, "Настройка Windows Firewall (только LAN + Tailscale)...");
+                await ProgressAsync(89, "Настройка Windows Firewall (LAN + Tailscale)...");
                 WindowsSystemTools.ConfigureFirewallRules(new StreamingPortBlock(cfg.BasePort));
             }
 
-            // 5. Shortcuts
             if (desktopShortcut)
             {
                 await ProgressAsync(92, "Создание ярлыка на рабочем столе...");
@@ -220,7 +291,6 @@ public sealed class InstallerForm : Form
                 CreateShortcut(Path.Combine(smDir, "TwinSeat.lnk"), targetExe);
             }
 
-            // 6. Autostart & Uninstall registration
             if (autostart)
             {
                 await ProgressAsync(96, "Регистрация автозапуска...");
@@ -233,6 +303,7 @@ public sealed class InstallerForm : Form
         }
         catch (Exception ex)
         {
+            Log($"Install failed: {ex}");
             await SendAsync("error", new { message = ex.Message });
         }
     }
@@ -243,6 +314,7 @@ public sealed class InstallerForm : Form
             $ws = New-Object -ComObject WScript.Shell
             $s = $ws.CreateShortcut('{lnkPath.Replace("'", "''")}')
             $s.TargetPath = '{targetExe.Replace("'", "''")}'
+            $s.Arguments = '--host'
             $s.WorkingDirectory = '{Path.GetDirectoryName(targetExe)?.Replace("'", "''") ?? ""}'
             $s.Description = 'TwinSeat/02 — Dual-Seat Remote Gaming & Work Deck'
             $s.Save()
@@ -263,7 +335,7 @@ public sealed class InstallerForm : Form
         {
             using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\TwinSeat");
             key.SetValue("DisplayName", "TwinSeat/02");
-            key.SetValue("DisplayVersion", "0.2.0");
+            key.SetValue("DisplayVersion", CurrentInstallerVersion);
             key.SetValue("Publisher", "Nuttme11");
             key.SetValue("InstallLocation", installDir);
             key.SetValue("DisplayIcon", targetExe);
@@ -272,17 +344,14 @@ public sealed class InstallerForm : Form
         catch { }
     }
 
-    private Task ProgressAsync(int percent, string message) =>
-        SendAsync("progress", new { percent, message });
+    private Task ProgressAsync(int percent, string message) { Log(message); return SendAsync("progress", new { percent, message }); }
 
     private Task SendAsync(string type, object payload)
     {
         if (IsDisposed || _webView.CoreWebView2 is null) return Task.CompletedTask;
         var json = JsonSerializer.Serialize(new { type, payload });
-        if (InvokeRequired)
-            BeginInvoke(() => _webView.CoreWebView2?.PostWebMessageAsJson(json));
-        else
-            _webView.CoreWebView2.PostWebMessageAsJson(json);
+        if (InvokeRequired) BeginInvoke(() => _webView.CoreWebView2?.PostWebMessageAsJson(json));
+        else _webView.CoreWebView2.PostWebMessageAsJson(json);
         return Task.CompletedTask;
     }
 

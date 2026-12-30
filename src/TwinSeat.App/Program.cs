@@ -8,18 +8,45 @@ namespace TwinSeat.App;
 
 internal static class Program
 {
+    public const string ShowWindowEventName = @"Local\TwinSeatShowWindowEvent";
+
     public static string CurrentVersion =>
         typeof(Program).Assembly
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
             .Split('+')[0]
         ?? typeof(Program).Assembly.GetName().Version?.ToString(3)
-        ?? "0.2.0";
+        ?? "0.2.1";
 
     [STAThread]
     private static void Main(string[] args)
     {
         TwinSeatPaths.EnsureBaseDirectories();
         var logger = new AppLogger(TwinSeatPaths.LogsDir);
+
+        // Global crash handlers so TwinSeat can NEVER fail silently
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (_, e) =>
+        {
+            logger.Error($"UI thread exception: {e.Exception}");
+            MessageBox.Show(
+                $"Ошибка в TwinSeat/02:\n{e.Exception.Message}\n\nПодробности записаны в:\n{logger.LogFilePath}",
+                "TwinSeat/02 — Ошибка",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            var ex = e.ExceptionObject as Exception;
+            logger.Error($"Fatal unhandled exception: {ex}");
+            if (ex is not null)
+            {
+                MessageBox.Show(
+                    $"Критическая ошибка TwinSeat/02:\n{ex.Message}\n\nЛог:\n{logger.LogFilePath}",
+                    "TwinSeat/02 — Ошибка",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+        };
 
         // Seat-agent mode: runs inside Child Session desktop (winsta0\default) and hosts portable Sunshine.
         if (args.Any(a => a.Equals("--seat", StringComparison.OrdinalIgnoreCase)))
@@ -29,10 +56,25 @@ internal static class Program
             return;
         }
 
-        // Single-instance guard for Host UI mode.
+        // Single-instance guard: if already running, signal existing instance to SHOW its window!
         using var mutex = new Mutex(initiallyOwned: true, @"Local\TwinSeatHostSingleInstance", out var createdNew);
         if (!createdNew)
+        {
+            logger.Info("Second instance detected — signaling existing window to show.");
+            try
+            {
+                if (EventWaitHandle.TryOpenExisting(ShowWindowEventName, out var showEvent))
+                {
+                    showEvent.Set();
+                    showEvent.Dispose();
+                }
+            }
+            catch
+            {
+                // Ignore race
+            }
             return;
+        }
 
         ApplicationConfiguration.Initialize();
         var startMinimized = args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));

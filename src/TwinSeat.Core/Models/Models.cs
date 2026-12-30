@@ -15,6 +15,8 @@ public sealed record AppConfig
     public bool ApplyDwm60FpsTweak { get; init; } = true;
     public bool AutoStartSeat2OnLaunch { get; init; } = true;
     public bool AutoConfigureFirewall { get; init; } = true;
+    public StreamingBackendMode BackendMode { get; init; } = StreamingBackendMode.SunshinePortable;
+    public string CustomBackendExePath { get; init; } = "";
     public string PreferredAudioSink { get; init; } = "";
     public string SunshineDirectory { get; init; } = "";
     public string GitHubRepo { get; init; } = "Nuttme11/TwinSeat";
@@ -50,6 +52,13 @@ public sealed record ThemeConfig
     public bool Grid { get; init; } = true;
     public bool Scan { get; init; } = true;
     public bool Anim { get; init; } = true;
+}
+
+public enum StreamingBackendMode
+{
+    SunshinePortable = 0,
+    ExistingApollo = 1,
+    CustomExe = 2
 }
 
 public enum AppIsolationMode
@@ -142,6 +151,9 @@ public sealed record RuntimeStatusSnapshot(
     bool IsSeat2Running,
     bool IsSunshineInstalled,
     string SunshinePath,
+    StreamingBackendMode BackendMode,
+    string? DetectedApolloExePath,
+    string? ActiveBackendExePath,
     bool IsSunshineRunning,
     bool IsApolloDetected,
     int? PrimaryHostPort,

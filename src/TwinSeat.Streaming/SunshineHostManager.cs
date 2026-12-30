@@ -7,8 +7,8 @@ using TwinSeat.Core.Services;
 namespace TwinSeat.Streaming;
 
 /// <summary>
-/// Manages the lifecycle of the portable Sunshine executable running inside Seat 2,
-/// capturing stdout/stderr to <c>sunshine-seat2.log</c> and detecting immediate crashes.
+/// Manages the isolated Seat 2 streaming host (either portable Sunshine, an already-installed Apollo
+/// running on a separate config/port block, or a user-chosen executable).
 /// </summary>
 public sealed class SunshineHostManager : IStreamingHostManager
 {
@@ -25,6 +25,58 @@ public sealed class SunshineHostManager : IStreamingHostManager
 
     public string? LastLogFilePath { get; private set; }
 
+    public static string? DetectInstalledApolloExePath()
+    {
+        var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        var pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+        var candidates = new[]
+        {
+            Path.Combine(pf, "Apollo", "sunshine.exe"),
+            Path.Combine(pf, "Apollo", "apollo.exe"),
+            Path.Combine(pf86, "Apollo", "sunshine.exe"),
+            Path.Combine(pf86, "Apollo", "apollo.exe"),
+            Path.Combine(local, "Programs", "Apollo", "sunshine.exe"),
+            Path.Combine(local, "Programs", "Apollo", "apollo.exe")
+        };
+
+        var found = candidates.FirstOrDefault(File.Exists);
+        if (found is not null) return found;
+
+        // Also inspect running Apollo / Sunshine main process path
+        foreach (var procName in new[] { "apollo", "sunshine" })
+        {
+            try
+            {
+                foreach (var p in Process.GetProcessesByName(procName))
+                {
+                    var path = p.MainModule?.FileName;
+                    if (!string.IsNullOrWhiteSpace(path)
+                        && File.Exists(path)
+                        && !path.Contains(@"\TwinSeat\", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return path;
+                    }
+                }
+            }
+            catch { }
+        }
+
+        return null;
+    }
+
+    public static string? ResolveBackendExePath(AppConfig config)
+    {
+        return config.BackendMode switch
+        {
+            StreamingBackendMode.ExistingApollo => DetectInstalledApolloExePath(),
+            StreamingBackendMode.CustomExe when !string.IsNullOrWhiteSpace(config.CustomBackendExePath) && File.Exists(config.CustomBackendExePath)
+                => config.CustomBackendExePath,
+            _ => Path.Combine(ResolveSunshineDir(config), "sunshine.exe") is var p && File.Exists(p) ? p : null
+        };
+    }
+
     public async Task<Result<string>> EnsureConfigAsync(
         AppConfig config,
         StreamingPortBlock ports,
@@ -33,17 +85,17 @@ public sealed class SunshineHostManager : IStreamingHostManager
     {
         try
         {
-            var sunshineDir = ResolveSunshineDir(config);
-            Directory.CreateDirectory(sunshineDir);
+            var configDir = ResolveSunshineDir(config);
+            Directory.CreateDirectory(configDir);
 
-            var confPath = Path.Combine(sunshineDir, "sunshine.conf");
+            var confPath = Path.Combine(configDir, "sunshine.conf");
             var content = SunshineConfigGenerator.Generate(config, ports, bindIp);
             await File.WriteAllTextAsync(confPath, content, ct).ConfigureAwait(false);
             return Result<string>.Success(confPath);
         }
         catch (Exception ex)
         {
-            return Result<string>.Failure($"Failed to write Sunshine config: {ex.Message}", "SUNSHINE_CONF_FAILED");
+            return Result<string>.Failure($"Failed to write streaming config: {ex.Message}", "SUNSHINE_CONF_FAILED");
         }
     }
 
@@ -60,13 +112,12 @@ public sealed class SunshineHostManager : IStreamingHostManager
         if (!confResult.IsSuccess)
             return Result.Failure(confResult.ErrorMessage!, confResult.ErrorCode);
 
-        var sunshineDir = ResolveSunshineDir(config);
-        var exePath = Path.Combine(sunshineDir, "sunshine.exe");
-        if (!File.Exists(exePath))
+        var exePath = ResolveBackendExePath(config);
+        if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
         {
             return Result.Failure(
-                $"Portable sunshine.exe not found at '{exePath}'.",
-                "SUNSHINE_MISSING");
+                $"Streaming backend executable not found for mode {config.BackendMode}.",
+                "BACKEND_MISSING");
         }
 
         try
@@ -74,7 +125,7 @@ public sealed class SunshineHostManager : IStreamingHostManager
             Directory.CreateDirectory(TwinSeatPaths.LogsDir);
             var logPath = Path.Combine(TwinSeatPaths.LogsDir, "sunshine-seat2.log");
             LastLogFilePath = logPath;
-            File.WriteAllText(logPath, $"[{DateTime.Now:HH:mm:ss}] Starting {exePath} \"{confResult.Value}\"{Environment.NewLine}");
+            File.WriteAllText(logPath, $"[{DateTime.Now:HH:mm:ss}] Starting ({config.BackendMode}) {exePath} \"{confResult.Value}\"{Environment.NewLine}");
 
             var proc = new Process
             {
@@ -82,7 +133,7 @@ public sealed class SunshineHostManager : IStreamingHostManager
                 {
                     FileName = exePath,
                     Arguments = $"\"{confResult.Value}\"",
-                    WorkingDirectory = sunshineDir,
+                    WorkingDirectory = Path.GetDirectoryName(exePath) ?? ResolveSunshineDir(config),
                     UseShellExecute = false,
                     CreateNoWindow = true,
                     RedirectStandardOutput = true,
@@ -95,29 +146,25 @@ public sealed class SunshineHostManager : IStreamingHostManager
             void AppendLog(string? line)
             {
                 if (string.IsNullOrEmpty(line)) return;
-                lock (logLock)
-                {
-                    try { File.AppendAllText(logPath, line + Environment.NewLine); } catch { }
-                }
+                lock (logLock) { try { File.AppendAllText(logPath, line + Environment.NewLine); } catch { } }
             }
 
             proc.OutputDataReceived += (_, e) => AppendLog(e.Data);
             proc.ErrorDataReceived += (_, e) => AppendLog(e.Data);
 
             if (!proc.Start())
-                return Result.Failure("OS failed to spawn sunshine.exe.", "SUNSHINE_SPAWN_FAILED");
+                return Result.Failure($"OS failed to spawn {Path.GetFileName(exePath)}.", "SUNSHINE_SPAWN_FAILED");
 
             proc.BeginOutputReadLine();
             proc.BeginErrorReadLine();
             _process = proc;
 
-            // Verify Sunshine stays alive instead of crashing silently on bad config
             await Task.Delay(1500, ct).ConfigureAwait(false);
             if (proc.HasExited)
             {
                 var tail = ReadTail(logPath, 6);
                 return Result.Failure(
-                    $"sunshine.exe exited immediately (code {proc.ExitCode}). {tail}",
+                    $"{Path.GetFileName(exePath)} exited immediately (code {proc.ExitCode}). {tail}",
                     "SUNSHINE_EXITED");
             }
 
@@ -125,7 +172,7 @@ public sealed class SunshineHostManager : IStreamingHostManager
         }
         catch (Exception ex)
         {
-            return Result.Failure($"Failed to start sunshine.exe: {ex.Message}", "SUNSHINE_START_ERROR");
+            return Result.Failure($"Failed to start backend: {ex.Message}", "SUNSHINE_START_ERROR");
         }
     }
 
@@ -155,11 +202,7 @@ public sealed class SunshineHostManager : IStreamingHostManager
 
     private static string ReadTail(string path, int maxLines)
     {
-        try
-        {
-            var lines = File.ReadAllLines(path);
-            return string.Join(" | ", lines.TakeLast(maxLines));
-        }
+        try { return string.Join(" | ", File.ReadAllLines(path).TakeLast(maxLines)); }
         catch { return ""; }
     }
 }

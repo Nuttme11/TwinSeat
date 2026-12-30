@@ -328,16 +328,22 @@
             </div>
           </article>
 
-          <!-- Sunshine Auto-Download Callout (shown when sunshine.exe is missing) -->
+          <!-- Sunshine Auto-Download Callout (shown when selected backend is missing) -->
           <article id="sunshineMissingCard" class="hidden ts-card p-4 border-[#ffd166] space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div class="space-y-0.5 text-xs">
-                <div class="font-bold text-[#ffd166] uppercase">[!] PORTABLE SUNSHINE НЕ УСТАНОВЛЕН</div>
+                <div class="font-bold text-[#ffd166] uppercase">[!] БЭКЕНД СТРИМИНГА НЕ ВЫБРАН / НЕ УСТАНОВЛЕН</div>
                 <div class="text-[#939e96]" id="sunshinePathHint">%LOCALAPPDATA%\TwinSeat\sunshine\sunshine.exe</div>
               </div>
-              <button id="downloadSunshineBtn" type="button" class="ts-brace-btn px-4 py-2 text-xs font-bold">
-                <span class="b-l">{</span><span data-i18n="dlSunshineBtn">СКАЧАТЬ SUNSHINE АВТОМАТИЧЕСКИ</span><span class="b-r">}</span>
-              </button>
+              <div class="flex flex-wrap gap-2">
+                <button id="useApolloQuickBtn" type="button" class="hidden ts-brace-btn px-3.5 py-2 text-xs font-bold">
+                  <span class="b-l">{</span><span>ИСПОЛЬЗОВАТЬ APOLLO</span><span class="b-r">}</span>
+                </button>
+                <button id="downloadSunshineBtn" type="button" class="ts-brace-btn px-3.5 py-2 text-xs font-bold">
+                  <span class="b-l">{</span><span data-i18n="dlSunshineBtn">СКАЧАТЬ SUNSHINE</span><span class="b-r">}</span>
+                </button>
+                <button id="browseBackendQuickBtn" type="button" class="ts-ghost-btn px-3 py-2 text-xs font-bold">ВЫБРАТЬ .EXE</button>
+              </div>
             </div>
             <div id="dlProgressWrap" class="hidden space-y-1.5 text-xs">
               <div class="flex justify-between"><span id="dlStatusText" class="text-[#67d8ff]">Downloading...</span><span id="dlPctText" class="font-bold">0%</span></div>
@@ -512,6 +518,22 @@
                 <div class="flex items-center justify-between p-2.5 border border-[#252b27] bg-[#101212]/60"><span data-i18n="fxGrid">СЕТКА</span><button id="fxGridBtn" type="button" class="ts-switch"><span class="sq"></span><span>ON</span></button></div>
                 <div class="flex items-center justify-between p-2.5 border border-[#252b27] bg-[#101212]/60"><span>SCANLINES</span><button id="fxScanBtn" type="button" class="ts-switch"><span class="sq"></span><span>ON</span></button></div>
                 <div class="flex items-center justify-between p-2.5 border border-[#252b27] bg-[#101212]/60"><span data-i18n="fxAnim">АНИМАЦИИ</span><button id="fxAnimBtn" type="button" class="ts-switch"><span class="sq"></span><span>ON</span></button></div>
+              </div>
+            </article>
+
+            <article class="ts-card p-4 space-y-3 lg:col-span-2">
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#252b27] pb-2">
+                <span class="text-xs font-bold uppercase" style="color: var(--ts-lime);">05 // СТРИМ-БЭКЕНД SEAT_02 (SUNSHINE / APOLLO)</span>
+                <span id="backendActiveLabel" class="text-xs text-[#67d8ff] font-bold">—</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                <button type="button" data-backend="SunshinePortable" class="backend-btn ts-switch"><span class="sq"></span><span>SUNSHINE (PORTABLE)</span></button>
+                <button type="button" data-backend="ExistingApollo" class="backend-btn ts-switch"><span class="sq"></span><span>APOLLO (УСТАНОВЛЕННЫЙ)</span></button>
+                <button type="button" data-backend="CustomExe" class="backend-btn ts-switch"><span class="sq"></span><span>СВОЙ .EXE</span></button>
+                <button id="browseBackendBtn" type="button" class="ts-ghost-btn px-3 py-1.5 text-xs font-bold">ОБЗОР .EXE</button>
+              </div>
+              <div id="backendInfoHint" class="text-xs text-[#939e96] break-all">
+                Режим APOLLO запускает второй изолированный инстанс с отдельным конфигом и портами — твой основной Apollo не затрагивается.
               </div>
             </article>
 
@@ -790,12 +812,21 @@
       document.getElementById("apolloStatus").textContent = primaryLabel;
       document.getElementById("netApolloRow").textContent = s.isApolloDetected && s.primaryHostPort ? `:${s.primaryHostPort} [ACTIVE]` : "NOT DETECTED";
 
-      // Seat 2
+      // Seat 2 & streaming backend selector (Sunshine Portable / Existing Apollo / Custom Exe)
+      const modeName = s.backendMode === "ExistingApollo" ? "APOLLO (ISOLATED)" : (s.backendMode === "CustomExe" ? "CUSTOM .EXE" : "SUNSHINE PORTABLE");
       document.getElementById("sunshineMissingCard").classList.toggle("hidden", s.isSunshineInstalled);
-      document.getElementById("sunshinePathHint").textContent = `${s.sunshinePath}\\sunshine.exe`;
+      document.getElementById("useApolloQuickBtn").classList.toggle("hidden", !s.detectedApolloExePath);
+      document.getElementById("sunshinePathHint").textContent = s.detectedApolloExePath
+        ? `Найден Apollo: ${s.detectedApolloExePath} — можно использовать его вместо загрузки Sunshine!`
+        : `${s.sunshinePath}\\sunshine.exe`;
       document.getElementById("sunshineStatusText").textContent = !s.isSunshineInstalled
-        ? "NOT INSTALLED"
-        : (s.isSunshineRunning ? `RUNNING :${s.activeBasePort}` : "INSTALLED (STOPPED)");
+        ? `${modeName} — NOT SET`
+        : (s.isSunshineRunning ? `${modeName} :${s.activeBasePort}` : `${modeName} (READY)`);
+      document.getElementById("backendActiveLabel").textContent = s.activeBackendExePath || "NOT FOUND";
+      document.getElementById("backendInfoHint").textContent = s.detectedApolloExePath
+        ? `Найден установленный Apollo: ${s.detectedApolloExePath}. При выборе APOLLO второй инстанс запустится на отдельном конфиге/портах, основной Apollo не трогается.`
+        : "Установленный Apollo не найден — используй SUNSHINE (PORTABLE) или выбери файл через «ОБЗОР .EXE».";
+      document.querySelectorAll(".backend-btn").forEach(b => b.classList.toggle("is-on", b.dataset.backend === s.backendMode));
       document.getElementById("seat2StateText").textContent = s.isSeat2Running
         ? `CHILD SESSION #${s.childSessionId}`
         : (s.isChildSessionEnabled ? "ENABLED (READY)" : "NOT STARTED");
@@ -889,11 +920,13 @@
         },
         {
           id: "sunshine", ok: s.isSunshineInstalled,
-          title: "Portable Sunshine (Seat 2)",
-          sub: s.isSunshineInstalled ? s.sunshinePath : `Не найден sunshine.exe в ${s.sunshinePath}`,
-          fixHint: "Нажми «СКАЧАТЬ SUNSHINE» — TwinSeat сам скачает официальный портативный архив LizardByte/Sunshine с GitHub, распакует его в нужную папку и создаст sunshine.conf. Либо положи sunshine.exe вручную через кнопку «ПАПКА».",
-          fixLabel: "СКАЧАТЬ SUNSHINE", fixAction: "downloadSunshine",
-          extraLabel: "ПАПКА", extraAction: "openSunshineFolder"
+          title: s.backendMode === "ExistingApollo" ? "Apollo (изолированный Seat 2)" : (s.backendMode === "CustomExe" ? "Свой стрим-бэкенд (.exe)" : "Portable Sunshine (Seat 2)"),
+          sub: s.isSunshineInstalled ? (s.activeBackendExePath || s.sunshinePath) : (s.detectedApolloExePath ? `Найден Apollo (${s.detectedApolloExePath}) — можно выбрать его!` : `Не найден sunshine.exe в ${s.sunshinePath}`),
+          fixHint: "Можно либо скачать официальный Sunshine (Sunshine-Windows-AMD64-lite.zip), либо сразу переключиться на уже установленный Apollo — он запустится отдельным инстансом на своих портах и не тронет твой основной Apollo.",
+          fixLabel: s.detectedApolloExePath ? "ВЫБРАТЬ APOLLO" : "СКАЧАТЬ SUNSHINE",
+          fixAction: s.detectedApolloExePath ? "useExistingApollo" : "downloadSunshine",
+          extraLabel: s.detectedApolloExePath ? "СКАЧАТЬ SUNSHINE" : "ОБЗОР .EXE",
+          extraAction: s.detectedApolloExePath ? "downloadSunshine" : "browseBackendExe"
         },
         {
           id: "firewall", ok: s.isFirewallConfigured,
@@ -931,7 +964,11 @@
           ${!c.ok ? `<div id="wiz-hint-${c.id}" class="hidden p-2.5 bg-[#0b0d0d] border border-[#ffd166]/40 text-[#ffd166] leading-relaxed">КАК ИСПРАВИТЬ: ${esc(c.fixHint)}</div>` : ""}
         </div>`).join("");
       wizBox.querySelectorAll("[data-wiz-act]").forEach(btn =>
-        btn.addEventListener("click", () => postToHost(btn.dataset.wizAct)));
+        btn.addEventListener("click", () => {
+          const act = btn.dataset.wizAct;
+          if (act === "useExistingApollo") postToHost("setBackendMode", { mode: "ExistingApollo" });
+          else postToHost(act);
+        }));
       wizBox.querySelectorAll("[data-wiz-help]").forEach(btn =>
         btn.addEventListener("click", () => document.getElementById(`wiz-hint-${btn.dataset.wizHelp}`)?.classList.toggle("hidden")));
 
@@ -1022,6 +1059,10 @@
     document.getElementById("wizStartBtn").addEventListener("click", () => { setTab("overview"); postToHost("startSeat2"); });
     document.getElementById("stopSeat2Btn").addEventListener("click", () => postToHost("stopSeat2"));
     document.getElementById("restartSeat2Btn").addEventListener("click", () => postToHost("restartSeat2"));
+    document.getElementById("useApolloQuickBtn").addEventListener("click", () => postToHost("setBackendMode", { mode: "ExistingApollo" }));
+    document.getElementById("browseBackendQuickBtn").addEventListener("click", () => postToHost("browseBackendExe"));
+    document.getElementById("browseBackendBtn").addEventListener("click", () => postToHost("browseBackendExe"));
+    document.querySelectorAll(".backend-btn").forEach(b => b.addEventListener("click", () => postToHost("setBackendMode", { mode: b.dataset.backend })));
     document.getElementById("downloadSunshineBtn").addEventListener("click", () => postToHost("downloadSunshine"));
     document.getElementById("wizDlSunshineBtn").addEventListener("click", () => postToHost("downloadSunshine"));
     document.getElementById("wizRefreshBtn").addEventListener("click", () => postToHost("refreshStatus"));

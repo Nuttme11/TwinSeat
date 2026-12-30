@@ -411,6 +411,40 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                     WindowsSystemTools.OpenFolder(SunshineHostManager.ResolveSunshineDir(_config));
                     break;
 
+                case "setBackendMode":
+                    if (root.TryGetProperty("mode", out var bmEl) &&
+                        Enum.TryParse<StreamingBackendMode>(bmEl.GetString(), ignoreCase: true, out var bm))
+                    {
+                        _config = _config with { BackendMode = bm };
+                        await _configStore.SaveAsync(_config);
+                        _logger.Info($"Streaming backend mode set to {bm}");
+                        await SendToastAsync($"BACKEND: {bm}");
+                        _ = PushStatusAsync();
+                    }
+                    break;
+
+                case "browseBackendExe":
+                    using (var dlg = new OpenFileDialog
+                    {
+                        Title = "Выбери apollo.exe или sunshine.exe для Seat 2",
+                        Filter = "Streaming Host (*.exe)|*.exe|All files (*.*)|*.*"
+                    })
+                    {
+                        if (dlg.ShowDialog(this) == DialogResult.OK)
+                        {
+                            _config = _config with
+                            {
+                                BackendMode = StreamingBackendMode.CustomExe,
+                                CustomBackendExePath = dlg.FileName
+                            };
+                            await _configStore.SaveAsync(_config);
+                            _logger.Info($"Custom backend exe set: {dlg.FileName}");
+                            await SendToastAsync($"CUSTOM EXE: {Path.GetFileName(dlg.FileName)}");
+                            _ = PushStatusAsync();
+                        }
+                    }
+                    break;
+
                 case "openTailscaleSite":
                     WindowsSystemTools.OpenUrl("https://tailscale.com/download/windows");
                     break;
@@ -532,14 +566,21 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
             return;
         }
 
-        await EmitLaunchProgressAsync(15, "[2/7] Проверка портативного Sunshine...");
+        await EmitLaunchProgressAsync(15, "[2/7] Проверка стрим-бэкенда Seat 2...");
         if (!IsSunshineInstalled())
         {
-            await EmitLaunchProgressAsync(20, "[2/7] Sunshine не найден — автоматическая загрузка...");
-            await DownloadSunshineAsync();
+            if (_config.BackendMode == StreamingBackendMode.SunshinePortable)
+            {
+                await EmitLaunchProgressAsync(20, "[2/7] Portable Sunshine не найден — автоматическая загрузка...");
+                await DownloadSunshineAsync();
+            }
             if (!IsSunshineInstalled())
             {
-                await EmitLaunchProgressAsync(20, "Ошибка загрузки Sunshine", "error", _lastError ?? "sunshine.exe не найден");
+                var err = _config.BackendMode == StreamingBackendMode.ExistingApollo
+                    ? "Apollo не найден автоматически. Выбери CUSTOM .EXE или переключись на SUNSHINE (PORTABLE)."
+                    : (_lastError ?? "Бэкенд не найден.");
+                SetError(err);
+                await EmitLaunchProgressAsync(20, "Бэкенд не найден", "error", err);
                 return;
             }
         }
@@ -710,7 +751,7 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
     }
 
     private bool IsSunshineInstalled() =>
-        File.Exists(Path.Combine(SunshineHostManager.ResolveSunshineDir(_config), "sunshine.exe"));
+        SunshineHostManager.ResolveBackendExePath(_config) is not null;
 
     private void SetError(string? message)
     {
@@ -752,6 +793,8 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
 
                 var childId = _sessionManager.FindActiveChildSessionId();
                 var sunshineDir = SunshineHostManager.ResolveSunshineDir(_config);
+                var detectedApolloExe = SunshineHostManager.DetectInstalledApolloExePath();
+                var activeBackendExe = SunshineHostManager.ResolveBackendExePath(_config);
                 var profiles = _config.Profiles.Select(p =>
                 {
                     var resolved = CliProfileIsolationProvider.ResolveExecutablePath(p);
@@ -772,8 +815,11 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                     IsChildSessionEnabled: _sessionManager.IsChildSessionsEnabled(),
                     ChildSessionId: childId,
                     IsSeat2Running: childId.HasValue,
-                    IsSunshineInstalled: File.Exists(Path.Combine(sunshineDir, "sunshine.exe")),
+                    IsSunshineInstalled: activeBackendExe is not null,
                     SunshinePath: sunshineDir,
+                    BackendMode: _config.BackendMode,
+                    DetectedApolloExePath: detectedApolloExe,
+                    ActiveBackendExePath: activeBackendExe,
                     IsSunshineRunning: _seatSunshineReportedRunning || _sunshine.IsRunning,
                     IsApolloDetected: _cachedPrimaryHostPort.HasValue,
                     PrimaryHostPort: _cachedPrimaryHostPort,

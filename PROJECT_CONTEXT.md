@@ -28,7 +28,7 @@
 - [x] Добавить GitHub Releases автообновление (`SHA-256` проверка + self-swap + `.github/workflows/release.yml`)
 - [x] Прогнать `dotnet test` (7/7 пройдено) и собрать single-file `TwinSeat.exe` (~49.7 МБ)
 - [x] Подключить GitHub-репозиторий (`https://github.com/Nuttme11/TwinSeat`), запушить `main` и тег `v0.1.0`
-- [x] Выпустить релиз `v0.3.3` (run `52796459590`): типизированный COM `IMsRdpExtendedSettings.ConnectToChildSession`, авто-агент `--auto-seat-if-child` (без `SE_TCB_NAME`), лог `sunshine-seat2.log` + детектор падений, живой монитор запуска Seat 2 `0% → 100%`
+- [x] Выпустить релиз `v0.3.4` (run `52797401560`): точный `InterfaceIsIUnknown` vtable для `IMsRdpExtendedSettings.ConnectToChildSession` (фикс `0x8000FFFF` / `E_UNEXPECTED`) + проверка `get_Property` перед `Connect()`
 - [ ] Прогнать smoke-чеклист на хост-ПК (Win 11 Pro + RTX 3070 + портативный Sunshine + Moonlight/Tailscale + тест античитов)
 
 ## Ключевые решения и правила

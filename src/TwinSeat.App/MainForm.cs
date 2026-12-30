@@ -593,8 +593,19 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
         }
 
         await EmitLaunchProgressAsync(32, "[3/7] Подбор портов и генерация sunshine.conf...");
-        var portRes = await Task.Run(() => _portAllocator.Allocate(_config.BasePort));
-        if (portRes.IsSuccess) _activePorts = portRes.Value!;
+        if (!_seatSunshineReportedRunning && !await ProbeLocalWebUiAsync(_activePorts.WebUiPort, 200))
+        {
+            var portRes = await Task.Run(() => _portAllocator.Allocate(_config.BasePort));
+            if (portRes.IsSuccess)
+            {
+                _activePorts = portRes.Value!;
+                if (_config.BasePort != _activePorts.HttpPort)
+                {
+                    _config = _config with { BasePort = _activePorts.HttpPort };
+                    await _configStore.SaveAsync(_config);
+                }
+            }
+        }
         var confRes = await _sunshine.EnsureConfigAsync(_config, _activePorts, _network.DetectTailscaleIpv4());
         if (!confRes.IsSuccess)
         {
@@ -637,9 +648,9 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
         var childId = _sessionManager.FindActiveChildSessionId();
         if (childId.HasValue)
         {
-            var spawnRes = _sessionManager.TryLaunchProcessInSession(childId.Value, exePath, "--seat");
+            var spawnRes = _sessionManager.TryLaunchProcessInSession(childId.Value, exePath, $"--seat --port {_activePorts.HttpPort}");
             if (spawnRes.IsSuccess)
-                _logger.Info($"Spawned Seat-agent directly via CreateProcessAsUserW in session #{childId.Value}");
+                _logger.Info($"Spawned Seat-agent directly via CreateProcessAsUserW in session #{childId.Value} (port {_activePorts.HttpPort})");
             else
                 _logger.Info($"Using Startup auto-seat launcher for session #{childId.Value}: {spawnRes.ErrorMessage}");
         }
@@ -750,16 +761,15 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
     private async Task OpenSunshineWebUiAsync()
     {
         var port = _activePorts.WebUiPort;
-        var reachable = await ProbeTcpPortAsync("127.0.0.1", port, 800);
+        var reachable = await ProbeLocalWebUiAsync(port, 800);
         if (!reachable)
         {
-            // Give the Seat 2 backend a brief grace window if it is still booting
             _logger.Warn($"PIN UI port {port} is not listening yet. Checking Seat 2 backend...");
             await SendToastAsync($"ПОРТ :{port} ЕЩЁ НЕ ОТВЕЧАЕТ — ПРОВЕРЯЮ БЭКЕНД...");
             for (var i = 0; i < 3; i++)
             {
                 await Task.Delay(700);
-                if (await ProbeTcpPortAsync("127.0.0.1", port, 700))
+                if (await ProbeLocalWebUiAsync(port, 700))
                 {
                     reachable = true;
                     break;
@@ -773,8 +783,7 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
             return;
         }
 
-        // Never dump the user into Chrome's broken "Can't reach this page" screen!
-        var tail = ReadSunshineLogTail(3);
+        var tail = ReadSunshineLogTail(4);
         var reason = !IsSunshineInstalled()
             ? "Бэкенд (Sunshine/Apollo) не установлен. Нажми «СКАЧАТЬ SUNSHINE» или выбери установленный Apollo."
             : string.IsNullOrWhiteSpace(tail)
@@ -785,6 +794,10 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
         await SendToastAsync($"WEB-UI :{port} НЕ ЗАПУЩЕН — СМ. ОШИБКУ/ЛОГИ");
         _ = PushStatusAsync();
     }
+
+    private static async Task<bool> ProbeLocalWebUiAsync(int port, int timeoutMs) =>
+        await ProbeTcpPortAsync("127.0.0.1", port, timeoutMs).ConfigureAwait(false)
+        || await ProbeTcpPortAsync("::1", port, timeoutMs).ConfigureAwait(false);
 
     private static async Task<bool> ProbeTcpPortAsync(string host, int port, int timeoutMs)
     {
@@ -801,19 +814,26 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
         }
     }
 
-    private static string ReadSunshineLogTail(int maxLines)
+    private string ReadSunshineLogTail(int maxLines)
     {
-        try
+        var candidates = new[]
         {
-            var path = Path.Combine(TwinSeatPaths.LogsDir, "sunshine-seat2.log");
-            if (!File.Exists(path)) return "";
-            var lines = File.ReadAllLines(path);
-            return string.Join(" | ", lines.TakeLast(maxLines));
-        }
-        catch
+            Path.Combine(SunshineHostManager.ResolveSunshineDir(_config), "sunshine.log"),
+            Path.Combine(TwinSeatPaths.LogsDir, "sunshine-seat2.log")
+        };
+
+        foreach (var path in candidates)
         {
-            return "";
+            try
+            {
+                if (!File.Exists(path)) continue;
+                var lines = File.ReadAllLines(path);
+                if (lines.Length > 0)
+                    return string.Join(" | ", lines.TakeLast(maxLines));
+            }
+            catch { }
         }
+        return "";
     }
 
     private void OpenSunshineWebUi() => _ = OpenSunshineWebUiAsync();
@@ -880,7 +900,7 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                         _isolationProvider.BuildArguments(p, TwinSeatPaths.ProfilesRootDir));
                 }).ToList();
 
-                var webUiReachable = await ProbeTcpPortAsync("127.0.0.1", _activePorts.WebUiPort, 250);
+                var webUiReachable = await ProbeLocalWebUiAsync(_activePorts.WebUiPort, 250);
                 return new RuntimeStatusSnapshot(
                     AppVersion: Program.CurrentVersion,
                     OsDescription: WindowsChildSessionManager.GetWindowsEditionSummary(),

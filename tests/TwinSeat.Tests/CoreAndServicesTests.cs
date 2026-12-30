@@ -108,6 +108,14 @@ public sealed class CoreAndServicesTests
 
         var defaultText = SunshineConfigGenerator.Generate(new AppConfig(), ports, null);
         Assert.DoesNotContain("audio_sink =", defaultText);
+
+        var isolated = SunshineConfigGenerator.Generate(new AppConfig { SunshineDirectory = @"C:\Seat2" }, ports, null);
+        Assert.Contains(@"file_state = C:\Seat2\sunshine_state.json", isolated);
+        Assert.Contains(@"credentials_file = C:\Seat2\sunshine_credentials.json", isolated);
+        Assert.Contains(@"file_apps = C:\Seat2\apps.json", isolated);
+        Assert.Contains(@"log_path = C:\Seat2\sunshine.log", isolated);
+        Assert.Contains(@"pkey = C:\Seat2\sunshine.key", isolated);
+        Assert.Contains(@"cert = C:\Seat2\sunshine.cert", isolated);
     }
 
     [Fact]

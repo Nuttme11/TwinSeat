@@ -18,7 +18,7 @@ namespace TwinSeat.Installer;
 /// </summary>
 public sealed class InstallerForm : Form
 {
-    private const string CurrentInstallerVersion = "0.3.6";
+    private const string CurrentInstallerVersion = "0.3.7";
     private readonly string _logPath;
     private readonly WebView2 _webView = new() { Dock = DockStyle.Fill };
     private readonly Label _loadingLabel = new()
@@ -260,13 +260,16 @@ public sealed class InstallerForm : Form
                     await ProgressAsync(78, $"[WARN] Sunshine: {sunRes.ErrorMessage}");
             }
 
-            await ProgressAsync(82, "Создание конфигурации (порты 48984–49010)...");
             var store = new ConfigStore(TwinSeatPaths.ConfigPath);
             var cfg = await store.LoadAsync();
-            cfg = cfg with { AutostartEnabled = autostart, ApplyDwm60FpsTweak = applyDwm, AutoConfigureFirewall = configureFirewall };
+            var allocator = new PortAllocator(_network);
+            var allocRes = allocator.Allocate(cfg.BasePort);
+            var ports = allocRes.IsSuccess ? allocRes.Value! : new StreamingPortBlock(cfg.BasePort);
+            await ProgressAsync(82, $"Создание конфигурации (порты {ports.HttpsPort}–{ports.RtspPort})...");
+            cfg = cfg with { BasePort = ports.HttpPort, AutostartEnabled = autostart, ApplyDwm60FpsTweak = applyDwm, AutoConfigureFirewall = configureFirewall };
             await store.SaveAsync(cfg);
 
-            await new SunshineHostManager().EnsureConfigAsync(cfg, new StreamingPortBlock(cfg.BasePort), _network.DetectTailscaleIpv4());
+            await new SunshineHostManager().EnsureConfigAsync(cfg, ports, _network.DetectTailscaleIpv4());
 
             if (applyDwm && WindowsSystemTools.IsElevated())
             {

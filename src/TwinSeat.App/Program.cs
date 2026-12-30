@@ -35,11 +35,12 @@ internal static class Program
             return;
         }
 
-        // Direct Seat-agent mode
+        // Direct Seat-agent mode (supports optional --port <basePort> so Host & Seat always agree!)
         if (args.Any(a => a.Equals("--seat", StringComparison.OrdinalIgnoreCase)))
         {
-            logger.Info($"Starting Seat-agent in session #{System.Diagnostics.Process.GetCurrentProcess().SessionId}");
-            RunSeatAgentAsync(logger).GetAwaiter().GetResult();
+            var explicitPort = ParseExplicitPort(args);
+            logger.Info($"Starting Seat-agent in session #{System.Diagnostics.Process.GetCurrentProcess().SessionId} (portArg={explicitPort?.ToString() ?? "auto"})");
+            RunSeatAgentAsync(logger, explicitPort).GetAwaiter().GetResult();
             return;
         }
 
@@ -78,15 +79,27 @@ internal static class Program
         Application.Run(new MainForm(startMinimized, logger));
     }
 
-    private static async Task RunSeatAgentAsync(AppLogger logger)
+    private static int? ParseExplicitPort(string[] args)
+    {
+        for (var i = 0; i < args.Length - 1; i++)
+        {
+            if (args[i].Equals("--port", StringComparison.OrdinalIgnoreCase) &&
+                int.TryParse(args[i + 1], out var p) && p is >= 1024 and <= 65000)
+                return p;
+        }
+        return null;
+    }
+
+    private static async Task RunSeatAgentAsync(AppLogger logger, int? explicitPort = null)
     {
         var store = new ConfigStore(TwinSeatPaths.ConfigPath);
         var config = await store.LoadAsync();
         var inspector = new WindowsNetworkInspector();
         var allocator = new PortAllocator(inspector);
         var streaming = new SunshineHostManager();
-        var portsResult = allocator.Allocate(config.BasePort);
-        var ports = portsResult.IsSuccess ? portsResult.Value! : new StreamingPortBlock(config.BasePort);
+        var ports = explicitPort.HasValue
+            ? new StreamingPortBlock(explicitPort.Value)
+            : (allocator.Allocate(config.BasePort) is { IsSuccess: true, Value: not null } pr ? pr.Value : new StreamingPortBlock(config.BasePort));
         var tailscaleIp = inspector.DetectTailscaleIpv4();
 
         var startRes = await streaming.StartAsync(config, ports, tailscaleIp);

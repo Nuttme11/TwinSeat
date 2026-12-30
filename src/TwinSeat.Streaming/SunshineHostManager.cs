@@ -88,6 +88,14 @@ public sealed class SunshineHostManager : IStreamingHostManager
             var configDir = ResolveSunshineDir(config);
             Directory.CreateDirectory(configDir);
 
+            // Ensure apps.json exists so Sunshine/Apollo never logs missing file_apps errors
+            var appsPath = Path.Combine(configDir, "apps.json");
+            if (!File.Exists(appsPath))
+            {
+                await File.WriteAllTextAsync(appsPath, """{"env":{},"apps":[{"name":"Desktop","image-path":"desktop.png"}]}""", ct)
+                    .ConfigureAwait(false);
+            }
+
             var confPath = Path.Combine(configDir, "sunshine.conf");
             var isolatedConfig = config with { SunshineDirectory = configDir };
             var content = SunshineConfigGenerator.Generate(isolatedConfig, ports, bindIp);

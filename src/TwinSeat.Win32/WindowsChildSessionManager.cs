@@ -26,15 +26,16 @@ public sealed partial class WindowsChildSessionManager : ISessionManager, IDispo
 
     [ComImport]
     [Guid("302D8188-0052-4807-806A-362B628F9AC5")]
-    [InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMsRdpExtendedSettings
     {
-        [DispId(1)]
-        void put_Property([MarshalAs(UnmanagedType.BStr)] string bstrPropertyName, [In] ref object pValue);
+        void put_Property(
+            [MarshalAs(UnmanagedType.BStr)] string bstrPropertyName,
+            [In, MarshalAs(UnmanagedType.Struct)] ref object pValue);
 
-        [DispId(1)]
         [return: MarshalAs(UnmanagedType.Struct)]
-        object get_Property([MarshalAs(UnmanagedType.BStr)] string bstrPropertyName);
+        object get_Property(
+            [MarshalAs(UnmanagedType.BStr)] string bstrPropertyName);
     }
 
     [LibraryImport("wtsapi32.dll", SetLastError = true)]
@@ -296,12 +297,13 @@ public sealed partial class WindowsChildSessionManager : ISessionManager, IDispo
                             log?.Invoke($"AdvancedSettings warning: {advEx.Message}");
                         }
 
-                        // Crucial typed COM call — dynamic set_Property fails silently!
+                        // Crucial typed IUnknown COM call (vtable slot 3) — MUST be set BEFORE Connect()!
                         if (ocxObj is IMsRdpExtendedSettings extSettings)
                         {
                             object enableChild = true;
                             extSettings.put_Property("ConnectToChildSession", ref enableChild);
-                            log?.Invoke("IMsRdpExtendedSettings.ConnectToChildSession = true OK.");
+                            var verify = extSettings.get_Property("ConnectToChildSession");
+                            log?.Invoke($"IMsRdpExtendedSettings.ConnectToChildSession = {verify}");
                         }
                         else
                         {

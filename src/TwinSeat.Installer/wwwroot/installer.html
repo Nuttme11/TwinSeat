@@ -8,7 +8,7 @@
   <style>
     :root { --lime: #b5ff7c; --ink: #f1f6f1; --muted: #939e96; --cyan: #67d8ff; --warn: #ffd166; --err: #ff6b6b; }
     * { box-sizing: border-box; }
-    body { margin: 0; padding: 0; background: var(--lime); color: var(--ink); font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; min-height: 100vh; }
+    body { margin: 0; padding: 0; background: #111313; color: var(--ink); font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; min-height: 100vh; }
     .grid-bg {
       background-image: linear-gradient(to right, rgba(181,255,124,0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(181,255,124,0.06) 1px, transparent 1px);
       background-size: 48px 48px;
@@ -36,8 +36,8 @@
     .blink { animation: blink 0.9s steps(2) infinite; }
   </style>
 </head>
-<body class="p-3">
-  <div class="relative min-h-[calc(100vh-24px)] bg-[#111313] border-4 border-[#060707] overflow-hidden flex flex-col">
+<body class="p-0">
+  <div class="relative min-h-screen bg-[#111313] overflow-hidden flex flex-col">
     <canvas id="bg" class="absolute inset-0 w-full h-full pointer-events-none" style="image-rendering:pixelated;"></canvas>
     <div class="absolute inset-0 grid-bg pointer-events-none"></div>
     <div class="absolute inset-0 scanlines pointer-events-none"></div>

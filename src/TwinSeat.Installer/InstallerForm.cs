@@ -18,7 +18,7 @@ namespace TwinSeat.Installer;
 /// </summary>
 public sealed class InstallerForm : Form
 {
-    private const string CurrentInstallerVersion = "0.3.0";
+    private const string CurrentInstallerVersion = "0.3.1";
     private readonly string _logPath;
     private readonly WebView2 _webView = new() { Dock = DockStyle.Fill };
     private readonly Label _loadingLabel = new()
@@ -215,12 +215,14 @@ public sealed class InstallerForm : Form
             }
 
             var targetExe = Path.Combine(installDir, "TwinSeat.exe");
-            var localSibling = Path.Combine(AppContext.BaseDirectory, "TwinSeat.exe");
+            var versionedSibling = Path.Combine(AppContext.BaseDirectory, $"TwinSeat-v{CurrentInstallerVersion}.exe");
 
-            if (File.Exists(localSibling) && !string.Equals(localSibling, targetExe, StringComparison.OrdinalIgnoreCase))
+            // Only use a bundled offline sibling if it matches THIS installer version exactly —
+            // never accidentally copy an older TwinSeat.exe sitting in Downloads!
+            if (File.Exists(versionedSibling) && !string.Equals(versionedSibling, targetExe, StringComparison.OrdinalIgnoreCase))
             {
-                await ProgressAsync(25, "Копирование локального TwinSeat.exe...");
-                File.Copy(localSibling, targetExe, overwrite: true);
+                await ProgressAsync(25, $"Копирование локального TwinSeat-v{CurrentInstallerVersion}.exe...");
+                File.Copy(versionedSibling, targetExe, overwrite: true);
             }
             else
             {

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version override (e.g. 0.2.0)'
+        description: 'Version override (e.g. 0.3.1)'
         required: false
-        default: '0.2.0'
+        default: '0.3.1'
 
 permissions:
   contents: write
@@ -36,7 +36,7 @@ jobs:
           } elseif ("${{ github.event.inputs.version }}" -ne "") {
             $v = "${{ github.event.inputs.version }}".TrimStart('v')
           } else {
-            $v = "0.2.0"
+            $v = "0.3.1"
           }
           Write-Output "version=$v" >> $env:GITHUB_OUTPUT
           Write-Output "tag=v$v" >> $env:GITHUB_OUTPUT
@@ -59,7 +59,7 @@ jobs:
             -p:Version=${{ steps.ver.outputs.version }} `
             -o publish/win-x64
 
-      - name: Publish TwinSeat-Setup.exe (Pixel Brutalist Installer)
+      - name: Publish TwinSeat-Setup.exe (Installer)
         run: |
           dotnet publish src/TwinSeat.Installer/TwinSeat.Installer.csproj `
             -c Release `
@@ -71,17 +71,22 @@ jobs:
             -p:Version=${{ steps.ver.outputs.version }} `
             -o publish/win-x64
 
-      - name: Generate SHA256SUMS.txt
+      - name: Create versioned release filenames & SHA256SUMS.txt
         shell: pwsh
         run: |
+          $tag = "${{ steps.ver.outputs.tag }}"
+          $dir = "publish/win-x64"
+          Copy-Item "$dir/TwinSeat.exe" "$dir/TwinSeat-$tag.exe" -Force
+          Copy-Item "$dir/TwinSeat-Setup.exe" "$dir/TwinSeat-Setup-$tag.exe" -Force
+
           $lines = @()
-          foreach ($name in @("TwinSeat.exe", "TwinSeat-Setup.exe")) {
-            $path = "publish/win-x64/$name"
+          foreach ($name in @("TwinSeat-Setup-$tag.exe", "TwinSeat-$tag.exe", "TwinSeat.exe")) {
+            $path = "$dir/$name"
             $hash = (Get-FileHash -Path $path -Algorithm SHA256).Hash.ToLowerInvariant()
             $lines += "$hash  $name"
           }
-          $lines | Out-File -FilePath "publish/win-x64/SHA256SUMS.txt" -Encoding ascii
-          Get-Content "publish/win-x64/SHA256SUMS.txt"
+          $lines | Out-File -FilePath "$dir/SHA256SUMS.txt" -Encoding ascii
+          Get-Content "$dir/SHA256SUMS.txt"
 
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -91,6 +96,7 @@ jobs:
           name: TwinSeat ${{ steps.ver.outputs.tag }}
           generate_release_notes: true
           files: |
-            publish/win-x64/TwinSeat-Setup.exe
+            publish/win-x64/TwinSeat-Setup-${{ steps.ver.outputs.tag }}.exe
+            publish/win-x64/TwinSeat-${{ steps.ver.outputs.tag }}.exe
             publish/win-x64/TwinSeat.exe
             publish/win-x64/SHA256SUMS.txt

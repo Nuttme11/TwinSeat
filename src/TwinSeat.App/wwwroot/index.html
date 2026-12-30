@@ -420,9 +420,16 @@
             <span id="wizScore" class="text-xs font-bold uppercase" style="color: var(--ts-lime);">0 / 6 OK</span>
           </div>
           <div id="wizardSegs" class="ts-seg-row"></div>
+          <div id="wizDlProgressWrap" class="hidden ts-card p-3 space-y-1.5 text-xs">
+            <div class="flex justify-between"><span id="wizDlStatusText" class="text-[#67d8ff]">Downloading Sunshine...</span><span id="wizDlPctText" class="font-bold">0%</span></div>
+            <div id="wizDlProgressSegs" class="ts-seg-row"></div>
+          </div>
           <article id="wizardChecklist" class="ts-card divide-y divide-[#252b27] text-xs"></article>
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <button id="wizDlSunshineBtn" type="button" class="ts-ghost-btn px-4 py-2 text-xs font-bold">↓ SUNSHINE PORTABLE</button>
+            <div class="flex flex-wrap gap-2">
+              <button id="wizDlSunshineBtn" type="button" class="ts-ghost-btn px-4 py-2 text-xs font-bold">↓ SUNSHINE PORTABLE</button>
+              <button id="wizRefreshBtn" type="button" class="ts-ghost-btn px-3 py-2 text-xs font-bold">↻ ПРОВЕРИТЬ</button>
+            </div>
             <button id="wizStartBtn" type="button" class="ts-brace-btn px-5 py-2 text-xs font-bold"><span class="b-l">{</span><span data-i18n="launchSeat2">ЗАПУСТИТЬ SEAT_02</span><span class="b-r">}</span></button>
           </div>
         </section>
@@ -840,26 +847,76 @@
       pList.querySelectorAll("[data-launch-profile]").forEach(btn =>
         btn.addEventListener("click", () => postToHost("launchProfile", { id: btn.dataset.launchProfile })));
 
-      // Live Wizard Checklist
+      // Live Wizard Checklist with 1-click Fix buttons & "How to fix" expandable tips!
       const checks = [
-        { ok: s.isWindows11ProSupported, title: s.osDescription, sub: s.isWindows11ProSupported ? "Child Sessions supported" : "Requires Windows 11 Pro+ (build 22000+)" },
-        { ok: s.isElevated, title: "Administrator Rights", sub: s.isElevated ? "Elevated (FTS/DWM/Firewall ready)" : "Needed for Child Session spawn & DWM tweak" },
-        { ok: !!s.tailscaleIp, title: s.tailscaleIp ? `Tailscale: ${s.tailscaleIp}` : "Tailscale Not Detected", sub: s.tailscaleIp ? "VPN interface online" : "Install/start Tailscale for internet access" },
-        { ok: s.isSunshineInstalled, title: "Portable Sunshine (Seat 2)", sub: s.isSunshineInstalled ? s.sunshinePath : "Click 'SUNSHINE PORTABLE' below to auto-download" },
-        { ok: s.isFirewallConfigured, title: "Windows Firewall (LAN + Tailscale)", sub: s.isFirewallConfigured ? `Ports ${s.activeBasePort - 5}–${s.activeBasePort + 21} allowed` : "Auto-configured when starting Seat 2 as Admin" },
-        { ok: s.hasDwmBackup || (s.dwmIntervalMs && s.dwmIntervalMs <= 16), title: `DWMFRAMEINTERVAL (${s.targetFps} FPS)`, sub: s.dwmIntervalMs ? `Current: ${s.dwmIntervalMs}ms` : "Will back up & apply on start" }
+        {
+          id: "os", ok: s.isWindows11ProSupported,
+          title: s.osDescription,
+          sub: s.isWindows11ProSupported ? "Child Sessions поддерживаются" : "Нужна Windows 11 Pro / Enterprise (Build 22000+)",
+          fixHint: "Windows Home и Windows 10 не поддерживают нативные Child Sessions (WTSEnableChildSessions). Обнови систему до Windows 11 Pro или используй её на основном ПК-хосте.",
+          fixLabel: null, fixAction: null
+        },
+        {
+          id: "admin", ok: s.isElevated,
+          title: "Права администратора",
+          sub: s.isElevated ? "Запущено от Admin (DWM / Firewall / Child Session готовы)" : "Нужны для запуска Child Session, Firewall и DWM",
+          fixHint: "Нажми кнопку справа — TwinSeat перезапустится с запросом UAC от имени администратора.",
+          fixLabel: "ЗАПУСТИТЬ ADMIN", fixAction: "restartAsAdmin"
+        },
+        {
+          id: "tailscale", ok: !!s.tailscaleIp,
+          title: s.tailscaleIp ? `Tailscale: ${s.tailscaleIp}` : "Tailscale не обнаружен",
+          sub: s.tailscaleIp ? "VPN-интерфейс активен" : `Можно играть по LAN (${s.localLanIp || "—"}), для интернета нужен Tailscale`,
+          fixHint: "1) Скачай и установи Tailscale на ПК и ноутбук с одного аккаунта. 2) Убедись, что значок в трее включён (Connected). 3) Нажми «↻ ПРОВЕРИТЬ».",
+          fixLabel: "СКАЧАТЬ TAILSCALE", fixAction: "openTailscaleSite"
+        },
+        {
+          id: "sunshine", ok: s.isSunshineInstalled,
+          title: "Portable Sunshine (Seat 2)",
+          sub: s.isSunshineInstalled ? s.sunshinePath : `Не найден sunshine.exe в ${s.sunshinePath}`,
+          fixHint: "Нажми «СКАЧАТЬ SUNSHINE» — TwinSeat сам скачает официальный портативный архив LizardByte/Sunshine с GitHub, распакует его в нужную папку и создаст sunshine.conf. Либо положи sunshine.exe вручную через кнопку «ПАПКА».",
+          fixLabel: "СКАЧАТЬ SUNSHINE", fixAction: "downloadSunshine",
+          extraLabel: "ПАПКА", extraAction: "openSunshineFolder"
+        },
+        {
+          id: "firewall", ok: s.isFirewallConfigured,
+          title: "Windows Firewall (LAN + Tailscale)",
+          sub: s.isFirewallConfigured ? `Разрешены порты ${s.httpsPort}, ${s.activeBasePort}, ${s.webUiPort}, ${s.rtspPort}` : "Правило ещё не создано (нужны права Admin)",
+          fixHint: "Нажми «НАСТРОИТЬ» — добавятся правила входящего трафика ТОЛЬКО для LAN и Tailscale (100.64.0.0/10), без открытия портов в интернет.",
+          fixLabel: "НАСТРОИТЬ", fixAction: "configureFirewall"
+        },
+        {
+          id: "dwm", ok: s.hasDwmBackup || (s.dwmIntervalMs && s.dwmIntervalMs <= 16),
+          title: `DWMFRAMEINTERVAL (${s.targetFps} FPS)`,
+          sub: s.dwmIntervalMs ? `Текущее значение: ${s.dwmIntervalMs} мс` : "Будет создан бэкап и применено при нажатии кнопки",
+          fixHint: "По умолчанию RDP/Child Session ограничивает частоту до ~30 FPS. Кнопка сохраняет исходное значение в dwm-backup.json (откат в 1 клик) и выставляет целевую частоту.",
+          fixLabel: "ПРИМЕНИТЬ ТВИК", fixAction: "applyDwmTweak"
+        }
       ];
       const okCount = checks.filter(c => c.ok).length;
       document.getElementById("wizScore").textContent = `${okCount} / ${checks.length} OK`;
       renderSegBar("wizardSegs", Math.round((okCount / checks.length) * 16), okCount === checks.length ? "on-accent" : "on-cyan");
-      document.getElementById("wizardChecklist").innerHTML = checks.map(c => `
-        <div class="px-4 py-3 flex items-center justify-between gap-3">
-          <div>
-            <div class="font-bold ${c.ok ? "text-[#f1f6f1]" : "text-[#ffd166]"}">[${c.ok ? "✓" : "!"}] ${esc(c.title)}</div>
-            <div class="text-[#939e96]">${esc(c.sub)}</div>
+      const wizBox = document.getElementById("wizardChecklist");
+      wizBox.innerHTML = checks.map(c => `
+        <div class="px-4 py-3 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="font-bold ${c.ok ? "text-[#f1f6f1]" : "text-[#ffd166]"}">[${c.ok ? "✓" : "!"}] ${esc(c.title)}</div>
+              <div class="text-[#939e96] break-all">${esc(c.sub)}</div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              ${!c.ok ? `<button type="button" data-wiz-help="${c.id}" class="ts-ghost-btn px-2 py-1 text-xs font-bold" title="Как исправить">?</button>` : ""}
+              ${!c.ok && c.extraAction ? `<button type="button" data-wiz-act="${c.extraAction}" class="ts-ghost-btn px-2.5 py-1 text-xs font-bold">${esc(c.extraLabel)}</button>` : ""}
+              ${!c.ok && c.fixAction ? `<button type="button" data-wiz-act="${c.fixAction}" class="ts-brace-btn px-2.5 py-1 text-xs font-bold"><span class="b-l">{</span><span>${esc(c.fixLabel)}</span><span class="b-r">}</span></button>` : ""}
+              ${c.ok ? `<span class="font-bold uppercase text-[#b5ff7c]">OK</span>` : ""}
+            </div>
           </div>
-          <span class="font-bold uppercase ${c.ok ? "text-[#b5ff7c]" : "text-[#ffd166]"}">${c.ok ? "OK" : "TODO"}</span>
+          ${!c.ok ? `<div id="wiz-hint-${c.id}" class="hidden p-2.5 bg-[#0b0d0d] border border-[#ffd166]/40 text-[#ffd166] leading-relaxed">КАК ИСПРАВИТЬ: ${esc(c.fixHint)}</div>` : ""}
         </div>`).join("");
+      wizBox.querySelectorAll("[data-wiz-act]").forEach(btn =>
+        btn.addEventListener("click", () => postToHost(btn.dataset.wizAct)));
+      wizBox.querySelectorAll("[data-wiz-help]").forEach(btn =>
+        btn.addEventListener("click", () => document.getElementById(`wiz-hint-${btn.dataset.wizHelp}`)?.classList.toggle("hidden")));
 
       // Logs
       if (Array.isArray(s.recentLogs) && s.recentLogs.length > 0) {
@@ -947,6 +1004,7 @@
     document.getElementById("restartSeat2Btn").addEventListener("click", () => postToHost("restartSeat2"));
     document.getElementById("downloadSunshineBtn").addEventListener("click", () => postToHost("downloadSunshine"));
     document.getElementById("wizDlSunshineBtn").addEventListener("click", () => postToHost("downloadSunshine"));
+    document.getElementById("wizRefreshBtn").addEventListener("click", () => postToHost("refreshStatus"));
     document.getElementById("configFirewallBtn").addEventListener("click", () => postToHost("configureFirewall"));
     document.getElementById("elevateBtn").addEventListener("click", () => postToHost("restartAsAdmin"));
     document.getElementById("openLogsBtn").addEventListener("click", () => postToHost("openLogsFolder"));
@@ -1007,6 +1065,10 @@
           document.getElementById("dlStatusText").textContent = msg.payload.status;
           document.getElementById("dlPctText").textContent = `${msg.payload.percent}%`;
           renderSegBar("dlProgressSegs", Math.round((msg.payload.percent / 100) * 16), "on-accent");
+          document.getElementById("wizDlProgressWrap").classList.remove("hidden");
+          document.getElementById("wizDlStatusText").textContent = msg.payload.status;
+          document.getElementById("wizDlPctText").textContent = `${msg.payload.percent}%`;
+          renderSegBar("wizDlProgressSegs", Math.round((msg.payload.percent / 100) * 16), "on-accent");
         } else if (msg.type === "updateInfo" && msg.payload) {
           const u = msg.payload;
           const btn = document.getElementById("applyUpdateBtn");

@@ -398,6 +398,28 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                     WindowsSystemTools.OpenFolder(TwinSeatPaths.LogsDir);
                     break;
 
+                case "openSunshineFolder":
+                    WindowsSystemTools.OpenFolder(SunshineHostManager.ResolveSunshineDir(_config));
+                    break;
+
+                case "openTailscaleSite":
+                    WindowsSystemTools.OpenUrl("https://tailscale.com/download/windows");
+                    break;
+
+                case "applyDwmTweak":
+                    var dwmApplyRes = _dwmTweaks.ApplyDwmFrameIntervalForFps(_config.TargetFps);
+                    _logger.Info($"DWM apply: ok={dwmApplyRes.IsSuccess} {dwmApplyRes.ErrorMessage}");
+                    await SendToastAsync(dwmApplyRes.IsSuccess ? $"DWM APPLIED ({_config.TargetFps} FPS + BACKUP)" : dwmApplyRes.ErrorMessage!);
+                    _ = PushStatusAsync();
+                    break;
+
+                case "refreshStatus":
+                    _firewallCheckedAtUtc = DateTimeOffset.MinValue;
+                    _apolloCheckedAtUtc = DateTimeOffset.MinValue;
+                    _ = PushStatusAsync();
+                    await SendToastAsync("STATUS REFRESHED");
+                    break;
+
                 case "openFolder":
                     if (root.TryGetProperty("path", out var pathEl) && !string.IsNullOrWhiteSpace(pathEl.GetString()))
                         WindowsSystemTools.OpenFolder(pathEl.GetString()!);

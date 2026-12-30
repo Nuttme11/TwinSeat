@@ -28,7 +28,7 @@
 - [x] Добавить GitHub Releases автообновление (`SHA-256` проверка + self-swap + `.github/workflows/release.yml`)
 - [x] Прогнать `dotnet test` (7/7 пройдено) и собрать single-file `TwinSeat.exe` (~49.7 МБ)
 - [x] Подключить GitHub-репозиторий (`https://github.com/Nuttme11/TwinSeat`), запушить `main` и тег `v0.1.0`
-- [x] Выпустить чистый релиз `v0.2.2` (run `52788002940`): full-bleed UI без внешней рамки/окантовки и в приложении, и в установщике (`TwinSeat-Setup.exe` + `TwinSeat.exe` + `SHA256SUMS.txt`)
+- [x] Выпустить релиз `v0.3.0` (run `52789940520`): динамическая версия `TWINSEAT/0.3.0` в логотипе, кнопка `{ ОБНОВИТЬ → vX.Y.Z }` (топ-бар, настройки, трей + автопроверка каждые 30 мин), реальные GPU/CPU/RAM/Audio/LAN/Tailscale/порты без хардкода
 - [ ] Прогнать smoke-чеклист на хост-ПК (Win 11 Pro + RTX 3070 + портативный Sunshine + Moonlight/Tailscale + тест античитов)
 
 ## Ключевые решения и правила

@@ -56,6 +56,7 @@ public sealed class GitHubReleaseUpdater(HttpClient httpClient)
             var htmlUrl = root.TryGetProperty("html_url", out var htmlEl) ? htmlEl.GetString() : null;
 
             string? exeUrl = null;
+            string? exeAssetName = null;
             string? shaUrl = null;
             if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
             {
@@ -63,10 +64,27 @@ public sealed class GitHubReleaseUpdater(HttpClient httpClient)
                 {
                     var assetName = asset.TryGetProperty("name", out var aName) ? aName.GetString() : null;
                     var browserUrl = asset.TryGetProperty("browser_download_url", out var bUrl) ? bUrl.GetString() : null;
-                    if (string.Equals(assetName, ExpectedAssetName, StringComparison.OrdinalIgnoreCase))
+                    if (assetName is null) continue;
+
+                    // Prefer versioned portable binary (TwinSeat-v0.3.1.exe), fallback to TwinSeat.exe
+                    var isVersionedPortable = assetName.StartsWith("TwinSeat-v", StringComparison.OrdinalIgnoreCase)
+                                           && assetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                                           && !assetName.Contains("Setup", StringComparison.OrdinalIgnoreCase);
+
+                    if (isVersionedPortable)
+                    {
                         exeUrl = browserUrl;
+                        exeAssetName = assetName;
+                    }
+                    else if (exeUrl is null && string.Equals(assetName, ExpectedAssetName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        exeUrl = browserUrl;
+                        exeAssetName = assetName;
+                    }
                     else if (string.Equals(assetName, ChecksumsAssetName, StringComparison.OrdinalIgnoreCase))
+                    {
                         shaUrl = browserUrl;
+                    }
                 }
             }
 
@@ -78,7 +96,7 @@ public sealed class GitHubReleaseUpdater(HttpClient httpClient)
                 exeUrl,
                 shaUrl,
                 htmlUrl,
-                releaseName));
+                exeAssetName ?? releaseName));
         }
         catch (Exception ex)
         {
@@ -103,9 +121,11 @@ public sealed class GitHubReleaseUpdater(HttpClient httpClient)
 
             // Download expected SHA-256 sums first
             var sumsText = await httpClient.GetStringAsync(update.ChecksumsUrl, ct).ConfigureAwait(false);
-            var expectedHash = ParseExpectedSha256(sumsText, ExpectedAssetName);
+            var assetFileName = Path.GetFileName(new Uri(update.DownloadUrl).LocalPath);
+            var expectedHash = ParseExpectedSha256(sumsText, assetFileName)
+                            ?? ParseExpectedSha256(sumsText, ExpectedAssetName);
             if (string.IsNullOrWhiteSpace(expectedHash))
-                return Result<string>.Failure("SHA256SUMS.txt does not list TwinSeat.exe.", "CHECKSUM_PARSE_FAILED");
+                return Result<string>.Failure($"SHA256SUMS.txt does not list {assetFileName}.", "CHECKSUM_PARSE_FAILED");
 
             var targetPath = Path.Combine(updatesDir, $"TwinSeat-{update.LatestVersion}.exe");
             await using (var remote = await httpClient.GetStreamAsync(update.DownloadUrl, ct).ConfigureAwait(false))

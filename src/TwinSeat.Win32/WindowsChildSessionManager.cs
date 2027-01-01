@@ -291,8 +291,8 @@ public sealed partial class WindowsChildSessionManager : ISessionManager, IDispo
                             adv.EnableCredSspSupport = true;
                             adv.AuthenticationLevel = 0;
                             adv.NegotiateSecurityLayer = false;
-                            adv.AudioRedirectionMode = 0; // play inside Seat 2 so Sunshine captures it
-                            adv.AudioCaptureRedirectionMode = true;
+                            adv.AudioRedirectionMode = 0; // Keep isolated Remote Audio endpoint inside Seat 2; ProcessAudioMuter silences Seat 1 bleed
+                            adv.AudioCaptureRedirectionMode = false; // Do NOT hijack Seat 1's microphone into Seat 2
                             adv.RedirectClipboard = true;
                             adv.RedirectPrinters = false;
                             adv.RedirectSmartCards = false;

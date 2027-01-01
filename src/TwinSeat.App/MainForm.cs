@@ -1011,6 +1011,10 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                 }
 
                 var childId = _sessionManager.FindActiveChildSessionId();
+                // Keep TwinSeat's own in-process MsTscAx audio session muted on Seat 1 so Seat 2 sound
+                // plays ONLY in Moonlight (via Seat 2's isolated Remote Audio endpoint), never Seat 1 speakers.
+                if (childId.HasValue)
+                    ProcessAudioMuter.MuteCurrentProcessAudioSessions(mute: true);
                 var sunshineDir = SunshineHostManager.ResolveSunshineDir(_config);
                 var detectedApolloExe = SunshineHostManager.DetectInstalledApolloExePath();
                 var activeBackendExe = SunshineHostManager.ResolveBackendExePath(_config);

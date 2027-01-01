@@ -434,6 +434,7 @@
               <button id="copyNetBtn" type="button" class="ts-brace-btn px-4 py-2.5 text-xs font-bold"><span class="b-l">{</span><span>COPY</span><span class="b-r">}</span></button>
               <button id="openPinNetBtn" type="button" class="ts-ghost-btn px-4 py-2.5 text-xs font-bold">WEB-UI PIN</button>
               <button id="resetPairingBtn" type="button" class="ts-ghost-btn px-3 py-2.5 text-xs font-bold text-[#ffd166] border-[#ffd166]/60" title="Исправляет ошибки Moonlight 401 и 409">СБРОСИТЬ ПРИВЯЗКУ</button>
+              <button id="resetPassNetBtn" type="button" class="ts-ghost-btn px-3 py-2.5 text-xs font-bold text-[#67d8ff] border-[#67d8ff]/60" title="Восстановить забытый логин/пароль Sunshine Seat 2">СБРОСИТЬ ПАРОЛЬ</button>
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[#939e96]">
               <span>WEB-UI: <span id="webUiUrlText" class="text-[#67d8ff]">—</span></span>
@@ -555,9 +556,13 @@
                 <button type="button" data-backend="ExistingApollo" class="backend-btn ts-switch"><span class="sq"></span><span>APOLLO (УСТАНОВЛЕННЫЙ)</span></button>
                 <button type="button" data-backend="CustomExe" class="backend-btn ts-switch"><span class="sq"></span><span>СВОЙ .EXE</span></button>
                 <button id="browseBackendBtn" type="button" class="ts-ghost-btn px-3 py-1.5 text-xs font-bold">ОБЗОР .EXE</button>
+                <button id="resetPassSettingsBtn" type="button" class="ts-ghost-btn px-3 py-1.5 text-xs font-bold text-[#67d8ff] border-[#67d8ff]/60">ВОССТАНОВИТЬ ПАРОЛЬ</button>
               </div>
               <div id="backendInfoHint" class="text-xs text-[#939e96] break-all">
                 Режим APOLLO запускает второй изолированный инстанс с отдельным конфигом и портами — твой основной Apollo не затрагивается.
+              </div>
+              <div class="text-xs text-[#939e96]">
+                Забыл пароль Web-UI Seat 2? Кнопка <b>ВОССТАНОВИТЬ ПАРОЛЬ</b> удаляет только пароль Seat 2 (привязки Moonlight и основной Apollo сохраняются), перезапускает Seat 2 и открывает создание нового пароля.
               </div>
             </article>
 
@@ -1230,6 +1235,13 @@
     document.getElementById("openLogsBtn").addEventListener("click", () => postToHost("openLogsFolder"));
     document.getElementById("copyDiagBtn").addEventListener("click", () => postToHost("copyDiagnostics"));
     document.getElementById("resetPairingBtn").addEventListener("click", () => postToHost("resetPairing"));
+    const onResetPassword = () => {
+      if (confirm("Сбросить логин и пароль Web-UI для Seat 2?\n\nПривязки Moonlight и основной Apollo НЕ затронутся. После перезапуска Seat 2 откроется окно создания нового пароля.")) {
+        postToHost("resetSunshinePassword");
+      }
+    };
+    document.getElementById("resetPassNetBtn").addEventListener("click", onResetPassword);
+    document.getElementById("resetPassSettingsBtn").addEventListener("click", onResetPassword);
 
     // Port Manager modal
     function escHtml(v) {

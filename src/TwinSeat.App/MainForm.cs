@@ -629,6 +629,10 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                     await ResetPairingAsync();
                     break;
 
+                case "resetSunshinePassword":
+                    await ResetSunshinePasswordAsync();
+                    break;
+
                 case "copyDiagnostics":
                     await CopyDiagnosticsAsync();
                     break;
@@ -1177,6 +1181,34 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
         catch (Exception ex)
         {
             SetError($"Ошибка сброса привязки: {ex.Message}");
+            await SendToastAsync(ex.Message);
+        }
+    }
+
+    private async Task ResetSunshinePasswordAsync()
+    {
+        try
+        {
+            var res = SunshineHostManager.ResetWebUiCredentials(_config);
+            if (!res.IsSuccess)
+            {
+                SetError(res.ErrorMessage);
+                await SendToastAsync(res.ErrorMessage!);
+                return;
+            }
+
+            _logger.Info($"Seat 2 Sunshine/Apollo Web-UI credentials reset (cleared={res.Value}). Moonlight pairings preserved.");
+            await SendToastAsync("ПАРОЛЬ СБРОШЕН — ПЕРЕЗАПУСКАЮ SEAT_02 И ОТКРЫВАЮ PIN UI...");
+
+            // Remember to open PIN UI automatically right after restart so user creates a new password
+            var prevAuto = _config.AutoOpenPinUi;
+            _config = _config with { AutoOpenPinUi = true };
+            await RestartSeat2Async();
+            _config = _config with { AutoOpenPinUi = prevAuto };
+        }
+        catch (Exception ex)
+        {
+            SetError($"Ошибка восстановления пароля: {ex.Message}");
             await SendToastAsync(ex.Message);
         }
     }

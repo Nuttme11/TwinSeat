@@ -209,6 +209,71 @@ public sealed class SunshineHostManager : IStreamingHostManager
             ? TwinSeatPaths.SunshineDir
             : config.SunshineDirectory;
 
+    /// <summary>
+    /// Safely resets ONLY the Seat 2 Sunshine/Apollo Web-UI login and password
+    /// without touching Seat 1 (primary Apollo) or existing Moonlight pairings.
+    /// After restarting Seat 2, opening PIN UI prompts the user to create a new login &amp; password.
+    /// </summary>
+    public static Result<int> ResetWebUiCredentials(AppConfig config)
+    {
+        try
+        {
+            var dir = ResolveSunshineDir(config);
+            if (!Directory.Exists(dir))
+                return Result<int>.Success(0);
+
+            var cleared = 0;
+            foreach (var credFile in new[] { "sunshine_credentials.json", "credentials.json" })
+            {
+                var path = Path.Combine(dir, credFile);
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                    cleared++;
+                }
+            }
+
+            // Legacy Sunshine/Apollo stores username/password/salt inside sunshine_state.json;
+            // strip ONLY those keys while preserving named_devices & uniqueid so Moonlight stays paired!
+            var statePath = Path.Combine(dir, "sunshine_state.json");
+            if (File.Exists(statePath))
+            {
+                var raw = File.ReadAllText(statePath);
+                var node = System.Text.Json.Nodes.JsonNode.Parse(raw) as System.Text.Json.Nodes.JsonObject;
+                if (node is not null)
+                {
+                    var changed = StripCredentialKeys(node);
+                    if (node["root"] is System.Text.Json.Nodes.JsonObject rootObj)
+                        changed |= StripCredentialKeys(rootObj);
+
+                    if (changed)
+                    {
+                        File.Copy(statePath, statePath + ".bak", overwrite: true);
+                        File.WriteAllText(statePath, node.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+                        cleared++;
+                    }
+                }
+            }
+
+            return Result<int>.Success(cleared);
+        }
+        catch (Exception ex)
+        {
+            return Result<int>.Failure($"Не удалось сбросить пароль Sunshine/Apollo: {ex.Message}", "CREDS_RESET_FAILED");
+        }
+    }
+
+    private static bool StripCredentialKeys(System.Text.Json.Nodes.JsonObject obj)
+    {
+        var changed = false;
+        foreach (var key in new[] { "username", "password", "salt" })
+        {
+            if (obj.Remove(key))
+                changed = true;
+        }
+        return changed;
+    }
+
     private static string ReadTail(string path, int maxLines)
     {
         try { return string.Join(" | ", File.ReadAllLines(path).TakeLast(maxLines)); }

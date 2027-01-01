@@ -137,6 +137,36 @@ public sealed class CoreAndServicesTests
     }
 
     [Fact]
+    public void SunshineHostManager_ResetWebUiCredentials_PreservesPairings()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"twinseat-creds-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var credsPath = Path.Combine(tempDir, "sunshine_credentials.json");
+            var statePath = Path.Combine(tempDir, "sunshine_state.json");
+            File.WriteAllText(credsPath, """{"username":"admin","password":"hash"}""");
+            File.WriteAllText(statePath, """{"root":{"uniqueid":"ABC-123","named_devices":[{"name":"Laptop"}],"username":"admin","password":"hash","salt":"xyz"}}""");
+
+            var res = SunshineHostManager.ResetWebUiCredentials(new AppConfig { SunshineDirectory = tempDir });
+            Assert.True(res.IsSuccess);
+            Assert.Equal(2, res.Value);
+            Assert.False(File.Exists(credsPath));
+
+            var updated = File.ReadAllText(statePath);
+            Assert.DoesNotContain("\"username\"", updated);
+            Assert.DoesNotContain("\"password\"", updated);
+            Assert.DoesNotContain("\"salt\"", updated);
+            Assert.Contains("ABC-123", updated);
+            Assert.Contains("Laptop", updated);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void CliProfileIsolationProvider_ReplacesProfileDirPlaceholder()
     {
         var provider = new CliProfileIsolationProvider();

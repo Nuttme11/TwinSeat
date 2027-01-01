@@ -15,7 +15,7 @@ internal static class Program
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
             .Split('+')[0]
         ?? typeof(Program).Assembly.GetName().Version?.ToString(3)
-        ?? "0.5.0";
+        ?? "0.5.1";
 
     [STAThread]
     private static void Main(string[] args)

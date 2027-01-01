@@ -6,6 +6,7 @@
     <AssemblyName>TwinSeat-Setup</AssemblyName>
     <RootNamespace>TwinSeat.Installer</RootNamespace>
     <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
+    <ApplicationIcon>..\TwinSeat.App\Assets\twinseat.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
@@ -17,5 +18,6 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="wwwroot\**" />
+    <EmbeddedResource Include="..\TwinSeat.App\Assets\twinseat.ico" Link="Assets\twinseat.ico" />
   </ItemGroup>
 </Project>

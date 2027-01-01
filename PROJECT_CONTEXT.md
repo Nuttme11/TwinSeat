@@ -28,7 +28,7 @@
 - [x] Добавить GitHub Releases автообновление (`SHA-256` проверка + self-swap + `.github/workflows/release.yml`)
 - [x] Прогнать `dotnet test` (7/7 пройдено) и собрать single-file `TwinSeat.exe` (~49.7 МБ)
 - [x] Подключить GitHub-репозиторий (`https://github.com/Nuttme11/TwinSeat`), запушить `main` и тег `v0.1.0`
-- [x] Выпустить релиз `v0.3.10` (run `53124319344`): убраны необработанные исключения WinForms при перезагрузке/завершении (`Application.ThreadException` на `_rdpUiThread`, guards на `WebView2`/`_showWindowEvent`/таймеры/`FormClosing`, подавление `ObjectDisposedException`/`COMException` при выходе)
+- [x] Выпустить релиз `v0.3.11` (run `53125315218`): добавлен `ProcessAudioMuter` (WASAPI-глушение звука самого `TwinSeat.exe` на Seat 1 при сохранении изолированного `Remote Audio` в Seat 2 для Moonlight) и отключён перехват микрофона Seat 1 (`AudioCaptureRedirectionMode = false`)
 - [ ] Прогнать smoke-чеклист на хост-ПК (Win 11 Pro + RTX 3070 + портативный Sunshine + Moonlight/Tailscale + тест античитов)
 
 ## Ключевые решения и правила
@@ -46,5 +46,5 @@
 
 ## Последний статус и следующий шаг
 - **Обновлено:** 2027-01-01
-- **Сделано:** Опубликован релиз `v0.3.10` (исправлены необработанные исключения WinForms при перезагрузке Windows и закрытии WebView2/RDP), все 7/7 тестов пройдены.
-- **Следующий шаг:** Проверить `v0.3.10` на хост-ПК (перезагрузка без ошибок + перепривязка `TwinSeat-Seat2` в Moonlight на `:49089` / `PIN UI` `:49090` + тест ввода).
+- **Сделано:** Опубликован релиз `v0.3.11` (убрана утечка звука Seat 2 в динамики Seat 1 через WASAPI `ProcessAudioMuter` и перехват микрофона Seat 1), все 7/7 тестов пройдены.
+- **Следующий шаг:** Проверить на хост-ПК `v0.3.11` (раздельный звук в Moonlight vs Seat 1, запуск игр напрямую в обход `HYP.exe`).

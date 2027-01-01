@@ -18,7 +18,7 @@ namespace TwinSeat.Installer;
 /// </summary>
 public sealed class InstallerForm : Form
 {
-    private const string CurrentInstallerVersion = "0.3.11";
+    private const string CurrentInstallerVersion = "0.3.12";
     private readonly string _logPath;
     private readonly WebView2 _webView = new() { Dock = DockStyle.Fill };
     private readonly Label _loadingLabel = new()
@@ -44,12 +44,30 @@ public sealed class InstallerForm : Form
         MinimumSize = new Size(760, 560);
         BackColor = Color.FromArgb(17, 19, 19);
         StartPosition = FormStartPosition.CenterScreen;
+        Icon = LoadAppIcon();
 
         Controls.Add(_webView);
         _webView.DefaultBackgroundColor = Color.FromArgb(17, 19, 19);
         _webView.Visible = true;
 
         Load += async (_, _) => await InitAsync();
+    }
+
+    private static Icon LoadAppIcon()
+    {
+        try
+        {
+            var asm = Assembly.GetExecutingAssembly();
+            var resName = asm.GetManifestResourceNames()
+                .FirstOrDefault(n => n.EndsWith("twinseat.ico", StringComparison.OrdinalIgnoreCase));
+            if (resName is not null)
+            {
+                using var stream = asm.GetManifestResourceStream(resName);
+                if (stream is not null) return new Icon(stream);
+            }
+        }
+        catch { }
+        return SystemIcons.Application;
     }
 
     private void Log(string msg)

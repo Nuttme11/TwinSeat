@@ -88,8 +88,8 @@ public static class ProcessAudioMuter
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDeviceEnumerator
     {
-        int EnumAudioEndpoints(EDataFlow dataFlow, uint stateMask, out IntPtr devices);
-        int GetDefaultAudioEndpoint(EDataFlow dataFlow, ERole role, out IMMDevice endpoint);
+        [PreserveSig] int EnumAudioEndpoints(EDataFlow dataFlow, uint stateMask, out IntPtr devices);
+        [PreserveSig] int GetDefaultAudioEndpoint(EDataFlow dataFlow, ERole role, out IMMDevice endpoint);
     }
 
     [ComImport]
@@ -97,7 +97,7 @@ public static class ProcessAudioMuter
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDevice
     {
-        int Activate(ref Guid iid, uint dwClsCtx, IntPtr pActivationParams, [MarshalAs(UnmanagedType.IUnknown)] out object ppInterface);
+        [PreserveSig] int Activate(ref Guid iid, uint dwClsCtx, IntPtr pActivationParams, [MarshalAs(UnmanagedType.IUnknown)] out object ppInterface);
     }
 
     [ComImport]
@@ -105,9 +105,9 @@ public static class ProcessAudioMuter
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IAudioSessionManager2
     {
-        int GetAudioSessionControl(ref Guid audioSessionGuid, uint streamFlags, out IAudioSessionControl sessionControl);
-        int GetSimpleAudioVolume(ref Guid audioSessionGuid, uint streamFlags, out ISimpleAudioVolume audioVolume);
-        int GetSessionEnumerator(out IAudioSessionEnumerator sessionEnum);
+        [PreserveSig] int GetAudioSessionControl(ref Guid audioSessionGuid, uint streamFlags, out IAudioSessionControl sessionControl);
+        [PreserveSig] int GetSimpleAudioVolume(ref Guid audioSessionGuid, uint streamFlags, out ISimpleAudioVolume audioVolume);
+        [PreserveSig] int GetSessionEnumerator(out IAudioSessionEnumerator sessionEnum);
     }
 
     [ComImport]
@@ -115,8 +115,8 @@ public static class ProcessAudioMuter
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IAudioSessionEnumerator
     {
-        int GetCount(out int sessionCount);
-        int GetSession(int sessionIndex, out IAudioSessionControl session);
+        [PreserveSig] int GetCount(out int sessionCount);
+        [PreserveSig] int GetSession(int sessionIndex, out IAudioSessionControl session);
     }
 
     [ComImport]
@@ -124,15 +124,15 @@ public static class ProcessAudioMuter
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IAudioSessionControl
     {
-        int GetState(out int pRetVal);
-        int GetDisplayName([MarshalAs(UnmanagedType.LPWStr)] out string pRetVal);
-        int SetDisplayName([MarshalAs(UnmanagedType.LPWStr)] string value, ref Guid eventContext);
-        int GetIconPath([MarshalAs(UnmanagedType.LPWStr)] out string pRetVal);
-        int SetIconPath([MarshalAs(UnmanagedType.LPWStr)] string value, ref Guid eventContext);
-        int GetGroupingParam(out Guid pRetVal);
-        int SetGroupingParam(ref Guid @override, ref Guid eventContext);
-        int RegisterAudioSessionNotification(IntPtr newNotifications);
-        int UnregisterAudioSessionNotification(IntPtr newNotifications);
+        [PreserveSig] int GetState(out int pRetVal);
+        [PreserveSig] int GetDisplayName([MarshalAs(UnmanagedType.LPWStr)] out string pRetVal);
+        [PreserveSig] int SetDisplayName([MarshalAs(UnmanagedType.LPWStr)] string value, ref Guid eventContext);
+        [PreserveSig] int GetIconPath([MarshalAs(UnmanagedType.LPWStr)] out string pRetVal);
+        [PreserveSig] int SetIconPath([MarshalAs(UnmanagedType.LPWStr)] string value, ref Guid eventContext);
+        [PreserveSig] int GetGroupingParam(out Guid pRetVal);
+        [PreserveSig] int SetGroupingParam(ref Guid @override, ref Guid eventContext);
+        [PreserveSig] int RegisterAudioSessionNotification(IntPtr newNotifications);
+        [PreserveSig] int UnregisterAudioSessionNotification(IntPtr newNotifications);
     }
 
     [ComImport]
@@ -140,20 +140,20 @@ public static class ProcessAudioMuter
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IAudioSessionControl2 : IAudioSessionControl
     {
-        new int GetState(out int pRetVal);
-        new int GetDisplayName([MarshalAs(UnmanagedType.LPWStr)] out string pRetVal);
-        new int SetDisplayName([MarshalAs(UnmanagedType.LPWStr)] string value, ref Guid eventContext);
-        new int GetIconPath([MarshalAs(UnmanagedType.LPWStr)] out string pRetVal);
-        new int SetIconPath([MarshalAs(UnmanagedType.LPWStr)] string value, ref Guid eventContext);
-        new int GetGroupingParam(out Guid pRetVal);
-        new int SetGroupingParam(ref Guid @override, ref Guid eventContext);
-        new int RegisterAudioSessionNotification(IntPtr newNotifications);
-        new int UnregisterAudioSessionNotification(IntPtr newNotifications);
-        int GetSessionIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string pRetVal);
-        int GetSessionInstanceIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string pRetVal);
-        int GetProcessId(out uint pRetVal);
-        int IsSystemSoundsSession();
-        int SetDuckingPreference([MarshalAs(UnmanagedType.Bool)] bool optOut);
+        [PreserveSig] new int GetState(out int pRetVal);
+        [PreserveSig] new int GetDisplayName([MarshalAs(UnmanagedType.LPWStr)] out string pRetVal);
+        [PreserveSig] new int SetDisplayName([MarshalAs(UnmanagedType.LPWStr)] string value, ref Guid eventContext);
+        [PreserveSig] new int GetIconPath([MarshalAs(UnmanagedType.LPWStr)] out string pRetVal);
+        [PreserveSig] new int SetIconPath([MarshalAs(UnmanagedType.LPWStr)] string value, ref Guid eventContext);
+        [PreserveSig] new int GetGroupingParam(out Guid pRetVal);
+        [PreserveSig] new int SetGroupingParam(ref Guid @override, ref Guid eventContext);
+        [PreserveSig] new int RegisterAudioSessionNotification(IntPtr newNotifications);
+        [PreserveSig] new int UnregisterAudioSessionNotification(IntPtr newNotifications);
+        [PreserveSig] int GetSessionIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string pRetVal);
+        [PreserveSig] int GetSessionInstanceIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string pRetVal);
+        [PreserveSig] int GetProcessId(out uint pRetVal);
+        [PreserveSig] int IsSystemSoundsSession();
+        [PreserveSig] int SetDuckingPreference([MarshalAs(UnmanagedType.Bool)] bool optOut);
     }
 
     [ComImport]
@@ -161,9 +161,9 @@ public static class ProcessAudioMuter
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface ISimpleAudioVolume
     {
-        int SetMasterVolume(float fLevel, ref Guid eventContext);
-        int GetMasterVolume(out float pfLevel);
-        int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, ref Guid eventContext);
-        int GetMute([MarshalAs(UnmanagedType.Bool)] out bool pbMute);
+        [PreserveSig] int SetMasterVolume(float fLevel, ref Guid eventContext);
+        [PreserveSig] int GetMasterVolume(out float pfLevel);
+        [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, ref Guid eventContext);
+        [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool pbMute);
     }
 }

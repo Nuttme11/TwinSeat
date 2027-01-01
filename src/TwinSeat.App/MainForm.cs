@@ -92,6 +92,7 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
         MinimumSize = new Size(760, 520);
         BackColor = Color.FromArgb(17, 19, 19);
         StartPosition = FormStartPosition.CenterScreen;
+        Icon = LoadAppIcon();
 
         Controls.Add(_webView);
         _webView.DefaultBackgroundColor = Color.FromArgb(17, 19, 19);
@@ -203,10 +204,27 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
         return new NotifyIcon
         {
             Text = "TwinSeat/02",
-            Icon = SystemIcons.Application,
+            Icon = Icon ?? SystemIcons.Application,
             ContextMenuStrip = menu,
             Visible = true
         };
+    }
+
+    private static Icon LoadAppIcon()
+    {
+        try
+        {
+            var asm = Assembly.GetExecutingAssembly();
+            var resName = asm.GetManifestResourceNames()
+                .FirstOrDefault(n => n.EndsWith("twinseat.ico", StringComparison.OrdinalIgnoreCase));
+            if (resName is not null)
+            {
+                using var stream = asm.GetManifestResourceStream(resName);
+                if (stream is not null) return new Icon(stream);
+            }
+        }
+        catch { }
+        return SystemIcons.Application;
     }
 
     private async Task InitializeAsync()

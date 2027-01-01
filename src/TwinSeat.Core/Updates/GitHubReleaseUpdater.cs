@@ -164,20 +164,66 @@ public sealed class GitHubReleaseUpdater(HttpClient httpClient)
             var escapedBak = (currentExePath + ".bak").Replace("'", "''");
 
             var script = $$"""
-                $ErrorActionPreference = 'Stop'
+                $ErrorActionPreference = 'Continue'
                 $pidToWait = {{currentPid}}
                 $newExe = '{{escapedNew}}'
                 $curExe = '{{escapedCur}}'
                 $bakExe = '{{escapedBak}}'
+                $oldExe = $curExe + '.old'
+                $logDir = Join-Path $env:LOCALAPPDATA 'TwinSeat\logs'
+                New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+                $logFile = Join-Path $logDir 'update.log'
+                function Log($m) { Add-Content -Path $logFile -Value "[$(Get-Date -Format 'HH:mm:ss')] $m" }
+
+                Log "Update swap started: pid=$pidToWait new=$newExe cur=$curExe"
                 try { Wait-Process -Id $pidToWait -Timeout 30 -ErrorAction SilentlyContinue } catch {}
-                Start-Sleep -Milliseconds 600
-                if (Test-Path $curExe) { Copy-Item -Path $curExe -Destination $bakExe -Force }
-                try {
-                    Move-Item -Path $newExe -Destination $curExe -Force
+                Start-Sleep -Milliseconds 900
+
+                if (Test-Path $oldExe) { Remove-Item -Path $oldExe -Force -ErrorAction SilentlyContinue }
+                if (Test-Path $curExe) { Copy-Item -Path $curExe -Destination $bakExe -Force -ErrorAction SilentlyContinue }
+
+                $swapped = $false
+                for ($i = 1; $i -le 12; $i++) {
+                    try {
+                        # Copy works across drives; rename-aside handles locked running exe (e.g. Seat 2 agent)
+                        if (Test-Path $curExe) {
+                            try {
+                                Copy-Item -Path $newExe -Destination $curExe -Force -ErrorAction Stop
+                                $swapped = $true
+                                break
+                            } catch {
+                                Log "Direct copy attempt $i failed: $($_.Exception.Message); trying rename-aside..."
+                                if (Test-Path $oldExe) { Remove-Item -Path $oldExe -Force -ErrorAction SilentlyContinue }
+                                Rename-Item -Path $curExe -NewName ([System.IO.Path]::GetFileName($oldExe)) -Force -ErrorAction Stop
+                                Copy-Item -Path $newExe -Destination $curExe -Force -ErrorAction Stop
+                                $swapped = $true
+                                break
+                            }
+                        } else {
+                            Copy-Item -Path $newExe -Destination $curExe -Force -ErrorAction Stop
+                            $swapped = $true
+                            break
+                        }
+                    } catch {
+                        Log "Swap attempt $i failed: $($_.Exception.Message)"
+                        Start-Sleep -Milliseconds 600
+                    }
+                }
+
+                if ($swapped) {
+                    Remove-Item -Path $newExe -Force -ErrorAction SilentlyContinue
+                    Log "Swap succeeded! Launching $curExe"
+                } else {
+                    Log "Swap FAILED — restoring backup $bakExe"
+                    if (-not (Test-Path $curExe) -and (Test-Path $bakExe)) {
+                        Copy-Item -Path $bakExe -Destination $curExe -Force -ErrorAction SilentlyContinue
+                    }
+                }
+
+                if (Test-Path $curExe) {
                     Start-Process -FilePath $curExe -ArgumentList '--host'
-                } catch {
-                    if (Test-Path $bakExe) { Copy-Item -Path $bakExe -Destination $curExe -Force }
-                    throw
+                } else {
+                    Log "CRITICAL: $curExe does not exist after swap!"
                 }
                 """;
 

@@ -1,34 +1,113 @@
 using System.Runtime.InteropServices;
+using Microsoft.Win32;
 
 namespace TwinSeat.Win32;
 
 /// <summary>
-/// Mutes <c>TwinSeat.exe</c>'s own WASAPI audio session on Seat 1's physical playback device.
-/// Why: <c>MsTscAx</c> (<c>AudioRedirectionMode = 0</c>) creates an isolated <c>Remote Audio</c>
-/// endpoint inside Seat 2 so Sunshine/Apollo captures Seat 2 sound cleanly for Moonlight —
-/// muting TwinSeat's own in-process playback session on Seat 1 stops that sound from leaking
-/// out of Seat 1's physical speakers (zero extra virtual audio drivers required!).
+/// Mutes <c>TwinSeat.exe</c>'s own WASAPI audio session on <b>every active</b> Seat 1 render endpoint
+/// (not just the default one — fixes cases where Windows routes <c>MsTscAx</c> sound to a headset or HDMI).
+/// Also enumerates active playback devices so the user can configure <c>audio_sink</c> (e.g. VB-CABLE).
 /// </summary>
 public static class ProcessAudioMuter
 {
+    private const uint DeviceStateActive = 0x00000001;
+
     public static int MuteCurrentProcessAudioSessions(bool mute = true)
     {
         var currentPid = (uint)Environment.ProcessId;
         var mutedCount = 0;
 
         IMMDeviceEnumerator? enumerator = null;
-        IMMDevice? speakers = null;
+        IMMDeviceCollection? collection = null;
+
+        try
+        {
+            enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
+            if (enumerator.EnumAudioEndpoints(EDataFlow.eRender, DeviceStateActive, out collection) == 0 && collection is not null)
+            {
+                if (collection.GetCount(out var deviceCount) == 0)
+                {
+                    for (uint d = 0; d < deviceCount; d++)
+                    {
+                        IMMDevice? device = null;
+                        try
+                        {
+                            if (collection.Item(d, out device) == 0 && device is not null)
+                                mutedCount += MuteOnDevice(device, currentPid, mute);
+                        }
+                        catch { }
+                        finally
+                        {
+                            ReleaseCom(device);
+                        }
+                    }
+                }
+            }
+            else if (enumerator.GetDefaultAudioEndpoint(EDataFlow.eRender, ERole.eMultimedia, out var defaultDev) == 0 && defaultDev is not null)
+            {
+                try { mutedCount += MuteOnDevice(defaultDev, currentPid, mute); }
+                finally { ReleaseCom(defaultDev); }
+            }
+        }
+        catch { }
+        finally
+        {
+            ReleaseCom(collection);
+            ReleaseCom(enumerator);
+        }
+
+        return mutedCount;
+    }
+
+    /// <summary>
+    /// Lists friendly names of active Windows playback endpoints (e.g. Realtek, VB-CABLE, Steam Streaming Speakers).
+    /// Reads the documented MMDevices registry store to stay fast and COM-crash-free.
+    /// </summary>
+    public static IReadOnlyList<string> ListActivePlaybackDeviceNames()
+    {
+        var names = new List<string>();
+        try
+        {
+            using var root = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render", writable: false);
+            if (root is null) return names;
+
+            foreach (var subName in root.GetSubKeyNames())
+            {
+                try
+                {
+                    using var devKey = root.OpenSubKey(subName, writable: false);
+                    if (devKey?.GetValue("DeviceState") is not int state || state != 1)
+                        continue;
+
+                    using var props = devKey.OpenSubKey("Properties", writable: false);
+                    var friendly = props?.GetValue("{a45c254e-df1c-4efd-8020-67d146a850e0},2")?.ToString();
+                    var adapter = props?.GetValue("{b3f8fa53-0004-438e-9003-51a46e139bfc},6")?.ToString();
+                    var label = !string.IsNullOrWhiteSpace(friendly) && !string.IsNullOrWhiteSpace(adapter)
+                        ? $"{friendly} ({adapter})"
+                        : (friendly ?? adapter);
+
+                    if (!string.IsNullOrWhiteSpace(label) && !names.Contains(label, StringComparer.OrdinalIgnoreCase))
+                        names.Add(label);
+                }
+                catch { }
+            }
+        }
+        catch { }
+
+        names.Sort(StringComparer.OrdinalIgnoreCase);
+        return names;
+    }
+
+    private static int MuteOnDevice(IMMDevice device, uint targetPid, bool mute)
+    {
+        var muted = 0;
         IAudioSessionManager2? manager = null;
         IAudioSessionEnumerator? sessions = null;
 
         try
         {
-            enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
-            if (enumerator.GetDefaultAudioEndpoint(EDataFlow.eRender, ERole.eMultimedia, out speakers) != 0 || speakers is null)
-                return 0;
-
             var iidManager2 = typeof(IAudioSessionManager2).GUID;
-            if (speakers.Activate(ref iidManager2, 0, IntPtr.Zero, out var managerObj) != 0 || managerObj is null)
+            if (device.Activate(ref iidManager2, 0, IntPtr.Zero, out var managerObj) != 0 || managerObj is null)
                 return 0;
 
             manager = (IAudioSessionManager2)managerObj;
@@ -48,32 +127,35 @@ public static class ProcessAudioMuter
 
                     if (control is IAudioSessionControl2 control2 &&
                         control2.GetProcessId(out var pid) == 0 &&
-                        pid == currentPid &&
+                        pid == targetPid &&
                         control is ISimpleAudioVolume volume)
                     {
                         var ctx = Guid.Empty;
                         if (volume.SetMute(mute, ref ctx) == 0)
-                            mutedCount++;
+                            muted++;
                     }
                 }
                 catch { }
                 finally
                 {
-                    if (control is not null && Marshal.IsComObject(control))
-                        try { Marshal.ReleaseComObject(control); } catch { }
+                    ReleaseCom(control);
                 }
             }
         }
         catch { }
         finally
         {
-            if (sessions is not null && Marshal.IsComObject(sessions)) try { Marshal.ReleaseComObject(sessions); } catch { }
-            if (manager is not null && Marshal.IsComObject(manager)) try { Marshal.ReleaseComObject(manager); } catch { }
-            if (speakers is not null && Marshal.IsComObject(speakers)) try { Marshal.ReleaseComObject(speakers); } catch { }
-            if (enumerator is not null && Marshal.IsComObject(enumerator)) try { Marshal.ReleaseComObject(enumerator); } catch { }
+            ReleaseCom(sessions);
+            ReleaseCom(manager);
         }
 
-        return mutedCount;
+        return muted;
+    }
+
+    private static void ReleaseCom(object? obj)
+    {
+        if (obj is not null && Marshal.IsComObject(obj))
+            try { Marshal.ReleaseComObject(obj); } catch { }
     }
 
     [ComImport]
@@ -88,8 +170,17 @@ public static class ProcessAudioMuter
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDeviceEnumerator
     {
-        [PreserveSig] int EnumAudioEndpoints(EDataFlow dataFlow, uint stateMask, out IntPtr devices);
+        [PreserveSig] int EnumAudioEndpoints(EDataFlow dataFlow, uint stateMask, out IMMDeviceCollection ppDevices);
         [PreserveSig] int GetDefaultAudioEndpoint(EDataFlow dataFlow, ERole role, out IMMDevice endpoint);
+    }
+
+    [ComImport]
+    [Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IMMDeviceCollection
+    {
+        [PreserveSig] int GetCount(out uint pcDevices);
+        [PreserveSig] int Item(uint nDevice, out IMMDevice ppDevice);
     }
 
     [ComImport]

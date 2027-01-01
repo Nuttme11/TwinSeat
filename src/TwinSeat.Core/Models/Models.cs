@@ -15,6 +15,9 @@ public sealed record AppConfig
     public int TargetHeight { get; init; } = 1080;
     public bool AutostartEnabled { get; init; } = true;
     public bool ApplyDwm60FpsTweak { get; init; } = true;
+    public bool DisableSecureDesktopPrompt { get; init; } = true;
+    public bool KeepDisplayAwake { get; init; } = true;
+    public bool GuardSteamPid { get; init; } = true;
     public bool AutoStartSeat2OnLaunch { get; init; } = true;
     public bool AutoConfigureFirewall { get; init; } = true;
     public StreamingBackendMode BackendMode { get; init; } = StreamingBackendMode.SunshinePortable;
@@ -32,7 +35,7 @@ public sealed record AppConfig
         new("chrome", "Google Chrome", AppIsolationMode.CliProfile, "chrome.exe", "--user-data-dir=\"{profileDir}\""),
         new("edge", "Microsoft Edge", AppIsolationMode.CliProfile, "msedge.exe", "--user-data-dir=\"{profileDir}\""),
         new("firefox", "Mozilla Firefox", AppIsolationMode.CliProfile, "firefox.exe", "-P TwinSeat -no-remote"),
-        new("steam", "Steam", AppIsolationMode.CliProfile, "steam.exe", "-offline"),
+        new("steam", "Steam (Seat 2)", AppIsolationMode.CliProfile, "steam.exe", "-master_ipc_name_override=TwinSeat2"),
         new("discord", "Discord", AppIsolationMode.CliProfile, "Discord.exe", "--processStart Discord.exe"),
         new("anticheat", "Anticheat Games", AppIsolationMode.NativeDirect, "", "")
     ];
@@ -213,6 +216,11 @@ public sealed record RuntimeStatusSnapshot(
     int TargetFps,
     bool HasDwmBackup,
     int? DwmIntervalMs,
+    bool HasSecureDesktopBackup,
+    bool IsKeepAwakeActive,
+    bool IsSteamPidGuardActive,
+    string PreferredAudioSink,
+    IReadOnlyList<string> PlaybackDevices,
     GpuTelemetrySnapshot Gpu,
     string? LatestAvailableVersion,
     string? LastError,

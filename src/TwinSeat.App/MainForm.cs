@@ -32,6 +32,8 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
     private readonly WindowsChildSessionManager _sessionManager = new();
     private readonly SunshineHostManager _sunshine = new();
     private readonly RegistryTweakService _dwmTweaks = new(TwinSeatPaths.DwmBackupPath);
+    private readonly UacSecureDesktopGuard _secureDesktopGuard = new(TwinSeatPaths.SecureDesktopBackupPath);
+    private readonly SteamPidGuard _steamPidGuard = new();
     private readonly NvidiaTelemetryProvider _telemetry = new();
     private readonly CliProfileIsolationProvider _isolationProvider = new();
     private readonly ShortcutGenerator _shortcutGenerator;
@@ -145,6 +147,8 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
             try { _updateTimer.Stop(); } catch { }
             try { _pipeServer.Dispose(); } catch { }
             try { _sessionManager.Dispose(); } catch { }
+            try { _secureDesktopGuard.Restore(); } catch { }
+            try { DisplayKeepAwake.Disable(); } catch { }
             try { _trayIcon.Visible = false; } catch { }
         };
 
@@ -628,6 +632,34 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                 case "copyDiagnostics":
                     await CopyDiagnosticsAsync();
                     break;
+
+                case "setAudioSink":
+                    var sink = root.TryGetProperty("sink", out var sinkEl) ? (sinkEl.GetString() ?? "") : "";
+                    _config = _config with { PreferredAudioSink = sink };
+                    await _configStore.SaveAsync(_config);
+                    await _sunshine.EnsureConfigAsync(_config, _activePorts, _network.DetectTailscaleIpv4());
+                    _logger.Info($"PreferredAudioSink set to: {(string.IsNullOrWhiteSpace(sink) ? "AUTO (Remote Audio)" : sink)}");
+                    await SendToastAsync(string.IsNullOrWhiteSpace(sink) ? "AUDIO_SINK: AUTO (REMOTE AUDIO)" : $"AUDIO_SINK: {sink} (ПЕРЕЗАПУСТИ SEAT_02)");
+                    _ = PushStatusAsync();
+                    break;
+
+                case "setSecondSeatGuards":
+                    var disableUac = root.TryGetProperty("disableSecureDesktop", out var duEl) && duEl.GetBoolean();
+                    var keepAwake = root.TryGetProperty("keepDisplayAwake", out var kaEl) && kaEl.GetBoolean();
+                    var guardSteam = root.TryGetProperty("guardSteamPid", out var gsEl) && gsEl.GetBoolean();
+                    _config = _config with
+                    {
+                        DisableSecureDesktopPrompt = disableUac,
+                        KeepDisplayAwake = keepAwake,
+                        GuardSteamPid = guardSteam
+                    };
+                    await _configStore.SaveAsync(_config);
+                    if (!disableUac) _secureDesktopGuard.Restore();
+                    if (!keepAwake) DisplayKeepAwake.Disable();
+                    if (!guardSteam) _steamPidGuard.Reset();
+                    await SendToastAsync("ЗАЩИТЫ SECOND-SEAT СОХРАНЕНЫ");
+                    _ = PushStatusAsync();
+                    break;
             }
         }
         catch (Exception ex)
@@ -747,12 +779,21 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
             return;
         }
 
-        await EmitLaunchProgressAsync(45, "[4/7] Настройка DWM (FPS) и Windows Firewall...");
+        await EmitLaunchProgressAsync(45, "[4/7] Настройка DWM (FPS), UAC, Keep-Awake и Firewall...");
         if (_config.ApplyDwm60FpsTweak)
         {
             var dwmRes = _dwmTweaks.ApplyDwmFrameIntervalForFps(_config.TargetFps);
             if (!dwmRes.IsSuccess) _logger.Warn($"DWM tweak skipped: {dwmRes.ErrorMessage}");
         }
+        if (_config.DisableSecureDesktopPrompt && WindowsSystemTools.IsElevated())
+        {
+            var uacRes = _secureDesktopGuard.Apply();
+            if (!uacRes.IsSuccess) _logger.Warn($"PromptOnSecureDesktop skipped: {uacRes.ErrorMessage}");
+        }
+        if (_config.KeepDisplayAwake)
+            DisplayKeepAwake.Enable();
+        if (_config.GuardSteamPid)
+            _steamPidGuard.CaptureOrRestore();
         if (_config.AutoConfigureFirewall && WindowsSystemTools.IsElevated() && !WindowsSystemTools.IsFirewallConfigured())
         {
             var fw = await Task.Run(() => WindowsSystemTools.ConfigureFirewallRules(_activePorts));
@@ -835,6 +876,9 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
         await Task.Delay(400);
         await _sessionManager.StopSeat2Async();
         await _sunshine.StopAsync();
+        _secureDesktopGuard.Restore();
+        DisplayKeepAwake.Disable();
+        _steamPidGuard.Reset();
         _seatSunshineReportedRunning = false;
         _logger.Info("Seat 2 stopped.");
         await SendToastAsync("SEAT_02 STOPPED");
@@ -853,8 +897,10 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
     private void RollbackDwm()
     {
         var res = _dwmTweaks.RestoreDwmFrameInterval();
-        _logger.Info($"DWM rollback: ok={res.IsSuccess} {res.ErrorMessage}");
-        _ = SendToastAsync(res.IsSuccess ? "DWMFRAMEINTERVAL RESTORED" : res.ErrorMessage!);
+        var uacRes = _secureDesktopGuard.Restore();
+        DisplayKeepAwake.Disable();
+        _logger.Info($"DWM/UAC rollback: dwm={res.IsSuccess} uac={uacRes.IsSuccess} {res.ErrorMessage}");
+        _ = SendToastAsync(res.IsSuccess ? "DWM И UAC ВОССТАНОВЛЕНЫ" : res.ErrorMessage!);
         _ = PushStatusAsync();
     }
 
@@ -1224,9 +1270,17 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                 // Keep TwinSeat's own in-process MsTscAx audio session muted on Seat 1 so Seat 2 sound
                 // plays ONLY in Moonlight (via Seat 2's isolated Remote Audio endpoint), never Seat 1 speakers.
                 if (childId.HasValue)
+                {
                     _isSeat1AudioMuted = ProcessAudioMuter.MuteCurrentProcessAudioSessions(mute: true) > 0;
+                    if (_config.KeepDisplayAwake && !DisplayKeepAwake.IsActive)
+                        DisplayKeepAwake.Enable();
+                    if (_config.GuardSteamPid)
+                        _steamPidGuard.CaptureOrRestore();
+                }
                 else
+                {
                     _isSeat1AudioMuted = false;
+                }
                 var sunshineDir = SunshineHostManager.ResolveSunshineDir(_config);
                 var detectedApolloExe = SunshineHostManager.DetectInstalledApolloExePath();
                 var activeBackendExe = SunshineHostManager.ResolveBackendExePath(_config);
@@ -1277,6 +1331,11 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                     TargetFps: _config.TargetFps,
                     HasDwmBackup: _dwmTweaks.HasBackup(),
                     DwmIntervalMs: WindowsSystemTools.ReadCurrentDwmIntervalMs(),
+                    HasSecureDesktopBackup: _secureDesktopGuard.HasBackup(),
+                    IsKeepAwakeActive: DisplayKeepAwake.IsActive,
+                    IsSteamPidGuardActive: _steamPidGuard.IsProtecting,
+                    PreferredAudioSink: _config.PreferredAudioSink,
+                    PlaybackDevices: ProcessAudioMuter.ListActivePlaybackDeviceNames(),
                     Gpu: gpu,
                     LatestAvailableVersion: _latestUpdate is { UpdateAvailable: true } ? _latestUpdate.LatestVersion : null,
                     LastError: _lastError,
@@ -1374,6 +1433,8 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
         try { _updateTimer.Stop(); } catch { }
         try { _pipeServer.Dispose(); } catch { }
         try { _sessionManager.Dispose(); } catch { }
+        try { _secureDesktopGuard.Restore(); } catch { }
+        try { DisplayKeepAwake.Disable(); } catch { }
         try { await _sunshine.StopAsync(); } catch { }
         try { _showWindowEvent.Dispose(); } catch { }
         try { _trayIcon.Visible = false; _trayIcon.Dispose(); } catch { }

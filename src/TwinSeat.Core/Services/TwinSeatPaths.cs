@@ -12,6 +12,7 @@ public static class TwinSeatPaths
 
     public static string ConfigPath => Path.Combine(RootDir, "config.json");
     public static string DwmBackupPath => Path.Combine(RootDir, "dwm-backup.json");
+    public static string SecureDesktopBackupPath => Path.Combine(RootDir, "secure-desktop-backup.json");
     public static string SunshineDir => Path.Combine(RootDir, "sunshine");
     public static string SunshineConfigPath => Path.Combine(SunshineDir, "sunshine.conf");
     public static string ProfilesRootDir => Path.Combine(RootDir, "Profiles");

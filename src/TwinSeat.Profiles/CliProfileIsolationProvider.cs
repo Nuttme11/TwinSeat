@@ -44,13 +44,18 @@ public sealed class CliProfileIsolationProvider : IAppIsolationProvider
                 Directory.CreateDirectory(profileDir);
 
             var args = BuildArguments(profile, profileRootDir);
-            Process.Start(new ProcessStartInfo
+            var isSteam = profile.ExecutableName.Equals("steam.exe", StringComparison.OrdinalIgnoreCase);
+            var psi = new ProcessStartInfo
             {
                 FileName = exe,
                 Arguments = args,
                 WorkingDirectory = Path.GetDirectoryName(exe) ?? string.Empty,
-                UseShellExecute = true
-            });
+                UseShellExecute = !isSteam
+            };
+            // Per cziberpv/second-seat FINDINGS.md: isolated Steam IPC name lets two Steams run side by side
+            if (isSteam)
+                psi.Environment["steam_master_ipc_name_override"] = "TwinSeat2";
+            Process.Start(psi);
             return Result.Success();
         }
         catch (Exception ex)

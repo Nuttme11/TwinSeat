@@ -563,6 +563,37 @@
 
             <article class="ts-card p-4 space-y-3 lg:col-span-2">
               <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#252b27] pb-2">
+                <span class="text-xs font-bold uppercase" style="color: var(--ts-lime);">06 // ЗВУК И ЗАЩИТЫ SEAT_02 (SECOND-SEAT)</span>
+                <span id="guardsStatusLabel" class="text-xs text-[#67d8ff] font-bold">—</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                <span class="text-[#939e96] uppercase">Аудиовыход (audio_sink):</span>
+                <select id="audioSinkSelect" class="ts-select flex-1 min-w-[220px]">
+                  <option value="">AUTO (Remote Audio — без драйверов)</option>
+                </select>
+                <button id="saveAudioSinkBtn" type="button" class="ts-brace-btn px-3.5 py-1.5 text-xs font-bold"><span class="b-l">{</span><span>СОХРАНИТЬ</span><span class="b-r">}</span></button>
+              </div>
+              <div class="text-xs text-[#939e96]">
+                Для 100% раздельного звука (даже в играх, игнорирующих Remote Audio) установи бесплатный <b>VB-CABLE</b> или <b>Steam Streaming Speakers</b> и выбери его выше.
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs pt-1 border-t border-[#252b27]">
+                <label class="flex items-center gap-2 p-2 border border-[#252b27] bg-[#101212]/60 cursor-pointer">
+                  <input id="guardUacChk" type="checkbox" class="accent-[#b5ff7c] w-4 h-4 cursor-pointer" />
+                  <span>UAC без затемнения (авто-откат)</span>
+                </label>
+                <label class="flex items-center gap-2 p-2 border border-[#252b27] bg-[#101212]/60 cursor-pointer">
+                  <input id="guardAwakeChk" type="checkbox" class="accent-[#b5ff7c] w-4 h-4 cursor-pointer" />
+                  <span>Не гасить мониторы (Keep-Awake)</span>
+                </label>
+                <label class="flex items-center gap-2 p-2 border border-[#252b27] bg-[#101212]/60 cursor-pointer">
+                  <input id="guardSteamChk" type="checkbox" class="accent-[#b5ff7c] w-4 h-4 cursor-pointer" />
+                  <span>Защита SteamPID (2 Steam рядом)</span>
+                </label>
+              </div>
+            </article>
+
+            <article class="ts-card p-4 space-y-3 lg:col-span-2">
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#252b27] pb-2">
                 <span class="text-xs font-bold uppercase" style="color: var(--ts-lime);" data-i18n="setGroupUpdates">04 // ОБНОВЛЕНИЯ ЧЕРЕЗ GITHUB RELEASES</span>
                 <span id="updateStatusBadge" class="text-xs font-bold uppercase text-[#939e96]">CHECKING...</span>
               </div>
@@ -934,6 +965,25 @@
         : "REMOTE AUDIO";
       document.getElementById("seat2AudioText").style.color = s.isSeat1AudioMuted ? "var(--ts-lime)" : "#939e96";
 
+      // Audio sink list & Second-Seat guards
+      const sinkSel = document.getElementById("audioSinkSelect");
+      if (sinkSel && Array.isArray(s.playbackDevices)) {
+        const curVal = s.preferredAudioSink || "";
+        const desiredOpts = ["", ...s.playbackDevices];
+        const sig = desiredOpts.join("|");
+        if (sinkSel.dataset.sig !== sig) {
+          sinkSel.dataset.sig = sig;
+          sinkSel.innerHTML = `<option value="">AUTO (Remote Audio — без драйверов)</option>` +
+            s.playbackDevices.map(d => `<option value="${escHtml(d)}">${escHtml(d)}</option>`).join("");
+        }
+        if (document.activeElement !== sinkSel) sinkSel.value = curVal;
+      }
+      const gBadges = [];
+      if (s.hasSecureDesktopBackup) gBadges.push("UAC:NO-DIM");
+      if (s.isKeepAwakeActive) gBadges.push("AWAKE");
+      if (s.isSteamPidGuardActive) gBadges.push("STEAMPID:OK");
+      document.getElementById("guardsStatusLabel").textContent = gBadges.length ? gBadges.join(" · ") : "STANDBY";
+
       // Header traffic light (Seat 2 · Port · PIN UI)
       document.getElementById("hlSeat2Dot").style.background = s.isSeat2Running ? "var(--ts-lime)" : "#ffd166";
       document.getElementById("hlPortText").textContent = `:${s.activeBasePort}${s.lockPort ? " [L]" : ""}`;
@@ -1276,6 +1326,17 @@
     });
     document.getElementById("pmLockPortChk").addEventListener("change", savePmPrefs);
     document.getElementById("pmAutoPinChk").addEventListener("change", savePmPrefs);
+    document.getElementById("saveAudioSinkBtn").addEventListener("click", () => {
+      postToHost("setAudioSink", { sink: document.getElementById("audioSinkSelect").value });
+    });
+    const saveGuards = () => postToHost("setSecondSeatGuards", {
+      disableSecureDesktop: document.getElementById("guardUacChk").checked,
+      keepDisplayAwake: document.getElementById("guardAwakeChk").checked,
+      guardSteamPid: document.getElementById("guardSteamChk").checked
+    });
+    document.getElementById("guardUacChk").addEventListener("change", saveGuards);
+    document.getElementById("guardAwakeChk").addEventListener("change", saveGuards);
+    document.getElementById("guardSteamChk").addEventListener("change", saveGuards);
     document.getElementById("regenShortcutsBtn").addEventListener("click", () => postToHost("regenShortcuts"));
     document.getElementById("rollbackBtn").addEventListener("click", () => postToHost("rollbackDwm"));
     document.getElementById("dismissErrBtn").addEventListener("click", () => document.getElementById("errorBanner").classList.add("hidden"));
@@ -1312,6 +1373,9 @@
         if (msg.type === "init" && msg.payload) {
           const cfg = msg.payload.config || {};
           if (cfg.theme) state = { ...DEFAULT_STATE, ...cfg.theme };
+          document.getElementById("guardUacChk").checked = cfg.disableSecureDesktopPrompt !== false;
+          document.getElementById("guardAwakeChk").checked = cfg.keepDisplayAwake !== false;
+          document.getElementById("guardSteamChk").checked = cfg.guardSteamPid !== false;
           if (cfg.gitHubRepo) document.getElementById("githubRepoInput").value = cfg.gitHubRepo;
           if (msg.payload.version) {
             appVersion = msg.payload.version;

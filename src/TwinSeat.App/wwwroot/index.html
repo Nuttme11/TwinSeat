@@ -206,8 +206,20 @@
           <button id="topUpdateBtn" type="button" class="hidden px-2.5 py-0.5 text-xs font-bold bg-[var(--ts-lime)] text-[#111313] cursor-pointer hover:opacity-90"></button>
         </div>
 
-        <div class="flex items-center gap-3 text-[#939e96]">
-          <span id="osBadge" class="hidden md:inline">WINDOWS</span>
+        <div class="flex items-center gap-2 text-[#939e96] flex-wrap">
+          <button id="hlSeat2" type="button" class="px-2 py-0.5 border border-[#2f3832] bg-[#0b0d0d] inline-flex items-center gap-1.5 cursor-pointer hover:border-[var(--ts-lime)]" title="Перейти к Seat 2">
+            <span id="hlSeat2Dot" class="w-2 h-2 inline-block bg-[#939e96]"></span>
+            <span>SEAT 2</span>
+          </button>
+          <button id="hlPort" type="button" class="px-2 py-0.5 border border-[#2f3832] bg-[#0b0d0d] inline-flex items-center gap-1.5 cursor-pointer hover:border-[var(--ts-lime)]" title="Выбрать или очистить порт">
+            <span id="hlPortDot" class="w-2 h-2 inline-block bg-[#939e96]"></span>
+            <span id="hlPortText">ПОРТ</span>
+          </button>
+          <button id="hlPin" type="button" class="px-2 py-0.5 border border-[#2f3832] bg-[#0b0d0d] inline-flex items-center gap-1.5 cursor-pointer hover:border-[var(--ts-lime)]" title="Открыть PIN UI">
+            <span id="hlPinDot" class="w-2 h-2 inline-block bg-[#939e96]"></span>
+            <span>PIN UI</span>
+          </button>
+          <span id="osBadge" class="hidden xl:inline ml-1">WINDOWS</span>
           <button id="elevateBtn" type="button" class="hidden px-2 py-0.5 border border-[#ffd166] text-[#ffd166] hover:bg-[#ffd166] hover:text-[#111313] cursor-pointer font-bold" data-i18n="elevateBtn">
             [ADMIN]
           </button>
@@ -298,15 +310,19 @@
                 <div class="flex justify-between gap-2"><span class="text-[#939e96]">SUNSHINE</span><span id="sunshineStatusText">—</span></div>
                 <div class="flex justify-between gap-2"><span class="text-[#939e96]" data-i18n="lblSession">СЕССИЯ</span><span id="seat2StateText">—</span></div>
                 <div class="flex justify-between gap-2"><span class="text-[#939e96]">DWM INTERVAL</span><span id="dwmStatusText">—</span></div>
-                <div class="flex justify-between gap-2"><span class="text-[#939e96]" data-i18n="lblAudio">ЗВУК</span><span data-i18n="seat2Audio">REMOTE AUDIO (СИНК)</span></div>
+                <div class="flex justify-between gap-2"><span class="text-[#939e96]" data-i18n="lblAudio">ЗВУК</span><span id="seat2AudioText" data-i18n="seat2Audio">REMOTE AUDIO</span></div>
               </div>
               <div class="flex flex-wrap gap-2 pt-1">
                 <button id="startSeat2Btn" type="button" class="ts-brace-btn flex-1 px-3 py-1.5 text-xs font-bold">
                   <span class="b-l">{</span><span data-i18n="startSeat2">START SEAT_2</span><span class="b-r">}</span>
                 </button>
-                <button id="restartSeat2Btn" type="button" class="ts-ghost-btn px-2.5 py-1.5 text-xs font-bold">↻</button>
-                <button id="stopSeat2Btn" type="button" class="ts-ghost-btn px-2.5 py-1.5 text-xs font-bold">■</button>
+                <button id="restartSeat2Btn" type="button" class="ts-ghost-btn px-2.5 py-1.5 text-xs font-bold" title="Перезапустить Seat 2">↻</button>
+                <button id="stopSeat2Btn" type="button" class="ts-ghost-btn px-2.5 py-1.5 text-xs font-bold" title="Остановить Seat 2">■</button>
                 <button id="openPinUiBtn" type="button" class="ts-ghost-btn px-2.5 py-1.5 text-xs font-bold">PIN UI</button>
+              </div>
+              <div class="flex flex-wrap gap-2 pt-1 border-t border-[#252b27]">
+                <button id="ovPickPortBtn" type="button" class="ts-ghost-btn flex-1 px-2.5 py-1.5 text-xs font-bold">ВЫБРАТЬ ПОРТ</button>
+                <button id="ovCleanPortsBtn" type="button" class="ts-ghost-btn flex-1 px-2.5 py-1.5 text-xs font-bold">ОЧИСТИТЬ ПОРТЫ</button>
               </div>
             </article>
           </div>
@@ -417,13 +433,21 @@
               <code id="moonlightAddrCode" class="flex-1 min-w-[200px] px-3 py-2.5 bg-[#0b0d0d] border text-sm font-bold" style="border-color: rgba(var(--ts-lime-rgb),0.4); color: var(--ts-lime);">—</code>
               <button id="copyNetBtn" type="button" class="ts-brace-btn px-4 py-2.5 text-xs font-bold"><span class="b-l">{</span><span>COPY</span><span class="b-r">}</span></button>
               <button id="openPinNetBtn" type="button" class="ts-ghost-btn px-4 py-2.5 text-xs font-bold">WEB-UI PIN</button>
+              <button id="resetPairingBtn" type="button" class="ts-ghost-btn px-3 py-2.5 text-xs font-bold text-[#ffd166] border-[#ffd166]/60" title="Исправляет ошибки Moonlight 401 и 409">СБРОСИТЬ ПРИВЯЗКУ</button>
             </div>
-            <div class="text-xs text-[#939e96]">WEB-UI: <span id="webUiUrlText" class="text-[#67d8ff]">—</span></div>
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[#939e96]">
+              <span>WEB-UI: <span id="webUiUrlText" class="text-[#67d8ff]">—</span></span>
+              <span class="text-[#939e96]">Apollo: после привязки включи Keyboard & Mouse во вкладке Clients</span>
+            </div>
           </article>
           <article class="ts-card divide-y divide-[#252b27] text-xs">
-            <div class="px-4 py-2.5 font-bold uppercase flex items-center justify-between gap-2" style="color: var(--ts-lime);">
+            <div class="px-4 py-2.5 font-bold uppercase flex flex-wrap items-center justify-between gap-2" style="color: var(--ts-lime);">
               <span data-i18n="portMap">ДИНАМИЧЕСКАЯ КАРТА ПОРТОВ</span>
-              <button id="configFirewallBtn" type="button" class="ts-brace-btn px-3 py-1 text-xs font-bold"><span class="b-l">{</span><span>FIREWALL</span><span class="b-r">}</span></button>
+              <div class="flex flex-wrap gap-2">
+                <button id="netPickPortBtn" type="button" class="ts-ghost-btn px-3 py-1 text-xs font-bold">ВЫБРАТЬ ПОРТ</button>
+                <button id="netCleanPortsBtn" type="button" class="ts-ghost-btn px-3 py-1 text-xs font-bold">ОЧИСТИТЬ ПОРТЫ</button>
+                <button id="configFirewallBtn" type="button" class="ts-brace-btn px-3 py-1 text-xs font-bold"><span class="b-l">{</span><span>FIREWALL</span><span class="b-r">}</span></button>
+              </div>
             </div>
             <div class="px-4 py-2.5 flex justify-between gap-2"><span class="text-[#939e96]">PRIMARY HOST (SEAT_01)</span><span id="netApolloRow">—</span></div>
             <div class="px-4 py-2.5 flex justify-between gap-2"><span>SUNSHINE (SEAT_02) TCP/RTSP</span><span id="netTcpRow" style="color: var(--ts-lime);">—</span></div>
@@ -556,7 +580,10 @@
         <section data-panel="logs" class="hidden space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="text-sm font-bold uppercase tracking-wider scramble-title">ЛОГИ И ДИАГНОСТИКА</h2>
-            <button id="openLogsBtn" type="button" class="ts-brace-btn px-3 py-1.5 text-xs font-bold"><span class="b-l">{</span><span>OPEN LOGS FOLDER</span><span class="b-r">}</span></button>
+            <div class="flex flex-wrap gap-2">
+              <button id="copyDiagBtn" type="button" class="ts-ghost-btn px-3 py-1.5 text-xs font-bold">СКОПИРОВАТЬ ДИАГНОСТИКУ</button>
+              <button id="openLogsBtn" type="button" class="ts-brace-btn px-3 py-1.5 text-xs font-bold"><span class="b-l">{</span><span>OPEN LOGS FOLDER</span><span class="b-r">}</span></button>
+            </div>
           </div>
           <article class="ts-card p-4">
             <pre id="logsBox" class="text-xs text-[#c7d3ca] whitespace-pre-wrap break-all leading-relaxed max-h-[420px] overflow-y-auto m-0">Waiting for TwinSeat logs...</pre>
@@ -569,6 +596,59 @@
         <span>IAPPISOLATIONPROVIDER: CLI-PROFILES</span>
         <span id="footerStatus" style="color: var(--ts-lime);">SYS_STATUS: ONLINE <span class="ts-blink">█</span></span>
       </footer>
+    </div>
+  </div>
+
+  <!-- PORT MANAGER MODAL (SELECT PORT / CLEAR PORTS) -->
+  <div id="portModal" class="hidden fixed inset-0 z-50 bg-[#070808]/85 flex items-center justify-center p-4">
+    <div class="w-full max-w-3xl max-h-[88vh] flex flex-col bg-[#111313] border-2" style="border-color: var(--ts-lime); box-shadow: 6px 6px 0 0 rgba(0,0,0,0.65);">
+      <div class="px-4 py-3 border-b border-[#2f3832] flex items-center justify-between gap-2 text-xs uppercase font-bold">
+        <div class="flex items-center gap-2">
+          <button id="pmTabPick" type="button" class="px-3 py-1 border cursor-pointer">[01] ВЫБРАТЬ ПОРТ</button>
+          <button id="pmTabClean" type="button" class="px-3 py-1 border cursor-pointer">[02] ОЧИСТИТЬ ПОРТЫ</button>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="pmRefreshBtn" type="button" class="ts-ghost-btn px-2.5 py-1 text-xs font-bold">↻</button>
+          <button id="pmCloseBtn" type="button" class="text-[#939e96] hover:text-[#ff6b6b] font-bold px-2 py-1 cursor-pointer">[×]</button>
+        </div>
+      </div>
+
+      <div class="p-4 overflow-y-auto flex-1 space-y-4 text-xs">
+        <!-- TAB 1: PICK PORT -->
+        <div id="pmPickPane" class="space-y-4">
+          <div class="text-[#939e96] leading-relaxed">
+            Выбери свободный блок портов для Seat 2. При выборе базового порта (например <span style="color: var(--ts-lime);">48989</span>) автоматически резервируется связка: Moonlight (<span class="tabular-nums">BASE</span>), PIN UI (<span class="tabular-nums">BASE+1</span>), HTTPS (<span class="tabular-nums">BASE−5</span>), RTSP (<span class="tabular-nums">BASE+21</span>) и UDP видео/звук/ввод.
+          </div>
+
+          <div class="flex flex-wrap gap-3 p-3 border border-[#2f3832] bg-[#0b0d0d]">
+            <label class="flex items-center gap-2 cursor-pointer select-none">
+              <input id="pmLockPortChk" type="checkbox" class="accent-[#b5ff7c] w-4 h-4 cursor-pointer" />
+              <span>Зафиксировать порт (не менять автоматически при перезапуске)</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer select-none">
+              <input id="pmAutoPinChk" type="checkbox" class="accent-[#b5ff7c] w-4 h-4 cursor-pointer" />
+              <span>Авто-открывать PIN UI, когда станет LIVE</span>
+            </label>
+          </div>
+
+          <div id="pmCandidatesGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+
+          <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-[#252b27]">
+            <span class="text-[#939e96] uppercase">Свой базовый порт:</span>
+            <input id="pmCustomPortInput" type="number" min="1024" max="65000" placeholder="49589" class="w-32 px-3 py-1.5 bg-[#0b0d0d] border border-[#2f3832] text-[#f1f6f1] font-mono tabular-nums outline-none focus:border-[var(--ts-lime)]" />
+            <button id="pmApplyCustomBtn" type="button" class="ts-brace-btn px-3.5 py-1.5 text-xs font-bold"><span class="b-l">{</span><span>ПРИМЕНИТЬ</span><span class="b-r">}</span></button>
+          </div>
+        </div>
+
+        <!-- TAB 2: CLEAN PORTS -->
+        <div id="pmCleanPane" class="hidden space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-[#939e96]">Завершает только зависшие процессы Sunshine / Apollo / TwinSeat. Системные процессы и основной Apollo защищены.</span>
+            <button id="pmClearAllBtn" type="button" class="ts-brace-btn px-3.5 py-1.5 text-xs font-bold"><span class="b-l">{</span><span>ОЧИСТИТЬ ВСЕ SEAT 2</span><span class="b-r">}</span></button>
+          </div>
+          <div id="pmEntriesList" class="border border-[#2f3832] divide-y divide-[#252b27] bg-[#0b0d0d]"></div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -849,6 +929,17 @@
         ? `CHILD SESSION #${s.childSessionId}`
         : (s.isChildSessionEnabled ? "ENABLED (READY)" : "NOT STARTED");
       document.getElementById("seat2Badge").textContent = s.isSunshineRunning ? "LIVE STREAM" : (s.isSeat2Running ? "SESSION UP" : "STANDBY");
+      document.getElementById("seat2AudioText").textContent = s.isSeat2Running
+        ? (s.isSeat1AudioMuted ? "REMOTE AUDIO // ISOLATED" : "REMOTE AUDIO // MUTING...")
+        : "REMOTE AUDIO";
+      document.getElementById("seat2AudioText").style.color = s.isSeat1AudioMuted ? "var(--ts-lime)" : "#939e96";
+
+      // Header traffic light (Seat 2 · Port · PIN UI)
+      document.getElementById("hlSeat2Dot").style.background = s.isSeat2Running ? "var(--ts-lime)" : "#ffd166";
+      document.getElementById("hlPortText").textContent = `:${s.activeBasePort}${s.lockPort ? " [L]" : ""}`;
+      document.getElementById("hlPortDot").style.background = s.isWebUiReachable ? "var(--ts-lime)" : (s.isSunshineRunning ? "#67d8ff" : "#ffd166");
+      document.getElementById("hlPinDot").style.background = s.isWebUiReachable ? "var(--ts-lime)" : "#ff6b6b";
+
       document.getElementById("pipeBadge").textContent = s.isPipeConnected ? "LINKED" : "WAITING";
       document.getElementById("dwmStatusText").textContent = s.dwmIntervalMs
         ? `${s.dwmIntervalMs}MS${s.hasDwmBackup ? " (BAK)" : ""}`
@@ -1087,6 +1178,104 @@
     document.getElementById("configFirewallBtn").addEventListener("click", () => postToHost("configureFirewall"));
     document.getElementById("elevateBtn").addEventListener("click", () => postToHost("restartAsAdmin"));
     document.getElementById("openLogsBtn").addEventListener("click", () => postToHost("openLogsFolder"));
+    document.getElementById("copyDiagBtn").addEventListener("click", () => postToHost("copyDiagnostics"));
+    document.getElementById("resetPairingBtn").addEventListener("click", () => postToHost("resetPairing"));
+
+    // Port Manager modal
+    function escHtml(v) {
+      return String(v ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[ch]));
+    }
+    let pmActiveTab = "pick";
+    function setPmTab(tab) {
+      pmActiveTab = tab;
+      document.getElementById("pmPickPane").classList.toggle("hidden", tab !== "pick");
+      document.getElementById("pmCleanPane").classList.toggle("hidden", tab !== "clean");
+      const pickBtn = document.getElementById("pmTabPick");
+      const cleanBtn = document.getElementById("pmTabClean");
+      pickBtn.style.borderColor = tab === "pick" ? "var(--ts-lime)" : "#2f3832";
+      pickBtn.style.color = tab === "pick" ? "var(--ts-lime)" : "#939e96";
+      cleanBtn.style.borderColor = tab === "clean" ? "var(--ts-lime)" : "#2f3832";
+      cleanBtn.style.color = tab === "clean" ? "var(--ts-lime)" : "#939e96";
+    }
+    function openPortModal(tab) {
+      setPmTab(tab || "pick");
+      document.getElementById("portModal").classList.remove("hidden");
+      postToHost("getPortInfo");
+    }
+    function closePortModal() {
+      document.getElementById("portModal").classList.add("hidden");
+    }
+    function renderPortInfo(info) {
+      document.getElementById("pmLockPortChk").checked = Boolean(info.lockPort);
+      document.getElementById("pmAutoPinChk").checked = Boolean(info.autoOpenPinUi);
+      const grid = document.getElementById("pmCandidatesGrid");
+      grid.innerHTML = (info.candidates || []).map(c => {
+        const badge = c.isCurrent ? "ACTIVE" : (c.overlapsApollo ? "APOLLO SKIP" : (c.isAllFree ? "FREE" : `BUSY (${c.busyCount})`));
+        const color = c.isCurrent ? "var(--ts-lime)" : (c.isAllFree ? "#67d8ff" : "#ffd166");
+        const disabled = c.overlapsApollo ? "disabled" : "";
+        return `<button type="button" data-pick-port="${c.basePort}" ${disabled} class="pm-pick-btn text-left p-3 border bg-[#0b0d0d] hover:border-[var(--ts-lime)] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed" style="border-color:${c.isCurrent ? "var(--ts-lime)" : "#2f3832"};">
+          <div class="flex items-center justify-between gap-2 font-bold tabular-nums">
+            <span class="text-sm text-[#f1f6f1]">:${c.basePort}</span>
+            <span style="color:${color};">[${badge}]</span>
+          </div>
+          <div class="text-[#939e96] mt-1 tabular-nums">Moonlight :${c.basePort} · PIN UI :${c.webUiPort} · HTTPS :${c.httpsPort}</div>
+        </button>`;
+      }).join("");
+      grid.querySelectorAll(".pm-pick-btn").forEach(btn => {
+        btn.addEventListener("click", () => postToHost("selectPort", { basePort: Number(btn.dataset.pickPort) }));
+      });
+
+      const list = document.getElementById("pmEntriesList");
+      list.innerHTML = (info.entries || []).map(e => {
+        const statusColor = !e.isBusy ? "var(--ts-lime)" : (e.isProtected ? "#67d8ff" : (e.isSafeToKill ? "#ffd166" : "#ff6b6b"));
+        const statusText = !e.isBusy ? "СВОБОДЕН" : `${escHtml(e.processName || "PID")} (PID ${e.pid})`;
+        const action = !e.isBusy
+          ? `<span class="text-[#939e96]">OK</span>`
+          : (e.isProtected
+              ? `<span class="text-[#67d8ff] font-bold">ЗАЩИЩЁН</span>`
+              : (e.isSafeToKill
+                  ? `<button type="button" data-clear-port="${e.port}" class="pm-clear-btn px-2.5 py-1 border border-[#ffd166] text-[#ffd166] hover:bg-[#ffd166] hover:text-[#111313] font-bold cursor-pointer">ОЧИСТИТЬ</button>`
+                  : `<span class="text-[#ff6b6b]">ВРУЧНУЮ</span>`));
+        return `<div class="px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div class="min-w-0 flex-1">
+            <div class="font-bold tabular-nums"><span style="color:${e.category === "SEAT_01" ? "#67d8ff" : "var(--ts-lime)"};">${escHtml(e.protocol)} :${e.port}</span> <span class="text-[#939e96] font-normal ml-1">[${escHtml(e.category)}]</span></div>
+            <div class="text-[#939e96] mt-0.5">${escHtml(e.purpose)}</div>
+          </div>
+          <div class="flex items-center gap-3 shrink-0">
+            <span class="tabular-nums font-bold" style="color:${statusColor};">${statusText}</span>
+            ${action}
+          </div>
+        </div>`;
+      }).join("");
+      list.querySelectorAll(".pm-clear-btn").forEach(btn => {
+        btn.addEventListener("click", () => postToHost("clearPort", { port: Number(btn.dataset.clearPort) }));
+      });
+    }
+
+    document.getElementById("hlSeat2").addEventListener("click", () => setTab("overview"));
+    document.getElementById("hlPort").addEventListener("click", () => openPortModal("pick"));
+    document.getElementById("hlPin").addEventListener("click", () => postToHost("openSunshineUi"));
+    document.getElementById("ovPickPortBtn").addEventListener("click", () => openPortModal("pick"));
+    document.getElementById("ovCleanPortsBtn").addEventListener("click", () => openPortModal("clean"));
+    document.getElementById("netPickPortBtn").addEventListener("click", () => openPortModal("pick"));
+    document.getElementById("netCleanPortsBtn").addEventListener("click", () => openPortModal("clean"));
+    document.getElementById("pmTabPick").addEventListener("click", () => setPmTab("pick"));
+    document.getElementById("pmTabClean").addEventListener("click", () => setPmTab("clean"));
+    document.getElementById("pmRefreshBtn").addEventListener("click", () => postToHost("getPortInfo"));
+    document.getElementById("pmCloseBtn").addEventListener("click", closePortModal);
+    document.getElementById("portModal").addEventListener("click", e => { if (e.target.id === "portModal") closePortModal(); });
+    document.addEventListener("keydown", e => { if (e.key === "Escape") closePortModal(); });
+    document.getElementById("pmApplyCustomBtn").addEventListener("click", () => {
+      const val = Number(document.getElementById("pmCustomPortInput").value);
+      postToHost("selectPort", { basePort: val });
+    });
+    document.getElementById("pmClearAllBtn").addEventListener("click", () => postToHost("clearSeat2Ports"));
+    const savePmPrefs = () => postToHost("setPortPrefs", {
+      lockPort: document.getElementById("pmLockPortChk").checked,
+      autoOpenPinUi: document.getElementById("pmAutoPinChk").checked
+    });
+    document.getElementById("pmLockPortChk").addEventListener("change", savePmPrefs);
+    document.getElementById("pmAutoPinChk").addEventListener("change", savePmPrefs);
     document.getElementById("regenShortcutsBtn").addEventListener("click", () => postToHost("regenShortcuts"));
     document.getElementById("rollbackBtn").addEventListener("click", () => postToHost("rollbackDwm"));
     document.getElementById("dismissErrBtn").addEventListener("click", () => document.getElementById("errorBanner").classList.add("hidden"));
@@ -1138,6 +1327,8 @@
           if (!cfg.wizardCompleted) setTab("wizard");
         } else if (msg.type === "status" && msg.payload) {
           renderStatus(msg.payload);
+        } else if (msg.type === "portInfo" && msg.payload) {
+          renderPortInfo(msg.payload);
         } else if (msg.type === "launchProgress" && msg.payload) {
           const lp = msg.payload;
           const card = document.getElementById("launchProgressCard");

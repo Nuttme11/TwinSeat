@@ -122,6 +122,21 @@ public sealed class CoreAndServicesTests
     }
 
     [Fact]
+    public void PortAllocator_ListCandidatesAndDescribePortBlock_WorkProperly()
+    {
+        var allocator = new PortAllocator(new FakeNetworkInspector([48989, 48990]));
+        var candidates = allocator.ListCandidates(48989, count: 5);
+        Assert.Equal(5, candidates.Count);
+        Assert.Contains(candidates, c => c.BasePort == 48989 && c.IsCurrent && !c.IsAllFree && c.BusyCount == 2);
+        Assert.Contains(candidates, c => c.BasePort == 49089 && c.IsAllFree && !c.OverlapsApollo);
+
+        var descriptions = PortAllocator.DescribePortBlock(new StreamingPortBlock(48989));
+        Assert.Equal(7, descriptions.Count);
+        Assert.Contains(descriptions, d => d.Port == 48989 && d.Protocol == "TCP" && d.Purpose.Contains("Moonlight"));
+        Assert.Contains(descriptions, d => d.Port == 48990 && d.Protocol == "TCP" && d.Purpose.Contains("PIN UI"));
+    }
+
+    [Fact]
     public void CliProfileIsolationProvider_ReplacesProfileDirPlaceholder()
     {
         var provider = new CliProfileIsolationProvider();

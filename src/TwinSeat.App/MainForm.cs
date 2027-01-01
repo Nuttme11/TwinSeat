@@ -76,6 +76,7 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
     private DateTimeOffset _firewallCheckedAtUtc = DateTimeOffset.MinValue;
     private int? _cachedPrimaryHostPort;
     private DateTimeOffset _apolloCheckedAtUtc = DateTimeOffset.MinValue;
+    private bool _isSeat1AudioMuted;
 
     public MainForm(bool startMinimized, AppLogger logger)
     {
@@ -252,6 +253,13 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                         await _configStore.SaveAsync(_config);
                     }
                     _logger.Info($"Detected live Seat 2 Web UI on port {_activePorts.WebUiPort} — keeping BasePort {_activePorts.HttpPort}.");
+                    return;
+                }
+
+                if (_config.LockPort)
+                {
+                    _activePorts = new StreamingPortBlock(_config.BasePort);
+                    _logger.Info($"Port lock active — keeping fixed BasePort {_activePorts.HttpPort}.");
                     return;
                 }
 
@@ -584,6 +592,42 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                 case "copyAddress":
                     CopyMoonlightAddress();
                     break;
+
+                case "getPortInfo":
+                    await PushPortInfoAsync();
+                    break;
+
+                case "selectPort":
+                    if (root.TryGetProperty("basePort", out var bpEl) && bpEl.TryGetInt32(out var chosenPort))
+                        await SelectPortAsync(chosenPort);
+                    break;
+
+                case "clearPort":
+                    if (root.TryGetProperty("port", out var cpEl) && cpEl.TryGetInt32(out var portToClear))
+                        await ClearPortAsync(portToClear);
+                    break;
+
+                case "clearSeat2Ports":
+                    await ClearSeat2PortsAsync();
+                    break;
+
+                case "setPortPrefs":
+                    var lockPort = root.TryGetProperty("lockPort", out var lpEl) && lpEl.GetBoolean();
+                    var autoOpen = root.TryGetProperty("autoOpenPinUi", out var aoEl) && aoEl.GetBoolean();
+                    _config = _config with { LockPort = lockPort, AutoOpenPinUi = autoOpen };
+                    await _configStore.SaveAsync(_config);
+                    await SendToastAsync($"PREFS SAVED: LOCK={(lockPort ? "ON" : "OFF")} / AUTO-PIN={(autoOpen ? "ON" : "OFF")}");
+                    await PushPortInfoAsync();
+                    _ = PushStatusAsync();
+                    break;
+
+                case "resetPairing":
+                    await ResetPairingAsync();
+                    break;
+
+                case "copyDiagnostics":
+                    await CopyDiagnosticsAsync();
+                    break;
             }
         }
         catch (Exception ex)
@@ -668,14 +712,30 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
         await EmitLaunchProgressAsync(32, "[3/7] Подбор портов и генерация sunshine.conf...");
         if (!_seatSunshineReportedRunning && !await ProbeLocalWebUiAsync(_activePorts.WebUiPort, 200))
         {
-            var portRes = await Task.Run(() => _portAllocator.Allocate(_config.BasePort));
-            if (portRes.IsSuccess)
+            if (_config.LockPort)
             {
-                _activePorts = portRes.Value!;
-                if (_config.BasePort != _activePorts.HttpPort)
+                _activePorts = new StreamingPortBlock(_config.BasePort);
+                var freeCheck = _activePorts.AllTcpPorts.Concat(_activePorts.AllUdpPorts).All(_network.IsPortAvailable);
+                if (!freeCheck)
                 {
-                    _config = _config with { BasePort = _activePorts.HttpPort };
-                    await _configStore.SaveAsync(_config);
+                    var lockMsg = $"Зафиксированный порт {_activePorts.HttpPort} занят. Нажми «ВЫБРАТЬ ПОРТ» или «ОЧИСТИТЬ ПОРТЫ».";
+                    SetError(lockMsg);
+                    await EmitLaunchProgressAsync(32, $"Порт {_activePorts.HttpPort} занят (LOCKED)", "error", lockMsg);
+                    _ = PushStatusAsync();
+                    return;
+                }
+            }
+            else
+            {
+                var portRes = await Task.Run(() => _portAllocator.Allocate(_config.BasePort));
+                if (portRes.IsSuccess)
+                {
+                    _activePorts = portRes.Value!;
+                    if (_config.BasePort != _activePorts.HttpPort)
+                    {
+                        _config = _config with { BasePort = _activePorts.HttpPort };
+                        await _configStore.SaveAsync(_config);
+                    }
                 }
             }
         }
@@ -728,16 +788,22 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                 _logger.Info($"Using Startup auto-seat launcher for session #{childId.Value}: {spawnRes.ErrorMessage}");
         }
 
-        // Wait up to 12 seconds for Seat-agent heartbeat + Sunshine running!
+        // Wait up to 12 seconds for Seat-agent heartbeat + Web-UI live!
         for (var i = 0; i < 12; i++)
         {
-            if (_seatSunshineReportedRunning)
+            var webHost = await FindReachableLocalWebUiHostAsync(_activePorts.WebUiPort, 350);
+            if (_seatSunshineReportedRunning || webHost is not null)
             {
                 _config = _config with { WizardCompleted = true };
                 await _configStore.SaveAsync(_config);
                 _restartBackoff.Reset();
                 var ip = _network.DetectTailscaleIpv4() ?? _network.DetectLocalLanIpv4() ?? "localhost";
-                await EmitLaunchProgressAsync(100, $"SEAT_02 ГОТОВА // {ip}:{_activePorts.HttpPort}", "done", "Подключайся через Moonlight или открой PIN UI.");
+                await EmitLaunchProgressAsync(100, $"SEAT_02 ГОТОВА // {ip}:{_activePorts.HttpPort}", "done",
+                    webHost is not null
+                        ? $"PIN UI LIVE (https://{webHost}:{_activePorts.WebUiPort}) — можно привязывать Moonlight!"
+                        : "Агент ответил, PIN UI поднимается...");
+                if (_config.AutoOpenPinUi && webHost is not null)
+                    WindowsSystemTools.OpenUrl($"https://{webHost}:{_activePorts.WebUiPort}");
                 _ = PushStatusAsync();
                 return;
             }
@@ -979,6 +1045,132 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
 
     private void OpenSunshineWebUi() => _ = OpenSunshineWebUiAsync();
 
+    private async Task PushPortInfoAsync()
+    {
+        var payload = await Task.Run(() =>
+        {
+            var candidates = _portAllocator.ListCandidates(_activePorts.HttpPort, count: 8);
+            var entries = WindowsPortManager.InspectPorts(_activePorts, _cachedPrimaryHostPort);
+            return new
+            {
+                activeBasePort = _activePorts.HttpPort,
+                primaryHostPort = _cachedPrimaryHostPort,
+                lockPort = _config.LockPort,
+                autoOpenPinUi = _config.AutoOpenPinUi,
+                candidates,
+                entries
+            };
+        });
+        await SendToUiAsync("portInfo", payload);
+    }
+
+    private async Task SelectPortAsync(int basePort)
+    {
+        if (basePort is < 1024 or > 65000)
+        {
+            await SendToastAsync("НЕВЕРНЫЙ ПОРТ (ДОПУСТИМО 1024–65000)");
+            return;
+        }
+        if (Math.Abs(basePort - PortAllocator.ApolloDefaultBasePort) < 50)
+        {
+            await SendToastAsync("ЭТОТ ПОРТ ПЕРЕСЕКАЕТСЯ С APOLLO (:47989) — ВЫБЕРИ ДРУГОЙ");
+            return;
+        }
+
+        _activePorts = new StreamingPortBlock(basePort);
+        _config = _config with { BasePort = basePort, LockPort = true };
+        await _configStore.SaveAsync(_config);
+        await _sunshine.EnsureConfigAsync(_config, _activePorts, _network.DetectTailscaleIpv4());
+
+        if (_config.AutoConfigureFirewall && WindowsSystemTools.IsElevated())
+        {
+            await Task.Run(() => WindowsSystemTools.ConfigureFirewallRules(_activePorts));
+            _firewallCheckedAtUtc = DateTimeOffset.MinValue;
+        }
+
+        _logger.Info($"User selected fixed BasePort {basePort} (WebUI={_activePorts.WebUiPort}, LockPort=true).");
+        await SendToastAsync($"ПОРТ ЗАФИКСИРОВАН: {basePort} (PIN UI: {_activePorts.WebUiPort}). ПЕРЕЗАПУСТИ SEAT_02!");
+        await PushPortInfoAsync();
+        _ = PushStatusAsync();
+    }
+
+    private async Task ClearPortAsync(int port)
+    {
+        var res = await Task.Run(() => WindowsPortManager.FreePort(port, _activePorts, _cachedPrimaryHostPort));
+        _logger.Info($"ClearPort({port}): ok={res.IsSuccess} {res.ErrorMessage}");
+        await SendToastAsync(res.IsSuccess ? $"ПОРТ :{port} ОСВОБОЖДЁН" : res.ErrorMessage!);
+        await PushPortInfoAsync();
+        _ = PushStatusAsync();
+    }
+
+    private async Task ClearSeat2PortsAsync()
+    {
+        var res = await Task.Run(() => WindowsPortManager.FreeSeat2Block(_activePorts, _cachedPrimaryHostPort));
+        _logger.Info($"ClearSeat2Ports: ok={res.IsSuccess} count={res.Value} {res.ErrorMessage}");
+        await SendToastAsync(res.IsSuccess
+            ? (res.Value > 0 ? $"ЗАВЕРШЕНО ПРОЦЕССОВ: {res.Value} — ПОРТЫ SEAT_02 СВОБОДНЫ" : "ЗАВИСШИХ ПРОЦЕССОВ SEAT_02 НЕ НАЙДЕНО")
+            : res.ErrorMessage!);
+        await PushPortInfoAsync();
+        _ = PushStatusAsync();
+    }
+
+    private async Task ResetPairingAsync()
+    {
+        try
+        {
+            var dir = SunshineHostManager.ResolveSunshineDir(_config);
+            var statePath = Path.Combine(dir, "sunshine_state.json");
+            if (File.Exists(statePath))
+            {
+                File.Delete(statePath);
+                _logger.Info($"Deleted {statePath} to clear Moonlight 401/409 pairing state.");
+            }
+            await SendToastAsync("ПРИВЯЗКА СБРОШЕНА — ПЕРЕЗАПУСКАЮ SEAT_02...");
+            await RestartSeat2Async();
+        }
+        catch (Exception ex)
+        {
+            SetError($"Ошибка сброса привязки: {ex.Message}");
+            await SendToastAsync(ex.Message);
+        }
+    }
+
+    private async Task CopyDiagnosticsAsync()
+    {
+        try
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine($"# TwinSeat Diagnostics v{Program.CurrentVersion}");
+            sb.AppendLine($"OS: {WindowsChildSessionManager.GetWindowsEditionSummary()}");
+            sb.AppendLine($"Elevated: {WindowsSystemTools.IsElevated()}");
+            sb.AppendLine($"Backend: {_config.BackendMode} ({SunshineHostManager.ResolveBackendExePath(_config) ?? "missing"})");
+            sb.AppendLine($"Ports: Base={_activePorts.HttpPort} (Lock={_config.LockPort}), WebUI={_activePorts.WebUiPort}, PrimaryHost={_cachedPrimaryHostPort?.ToString() ?? "none"}");
+            sb.AppendLine($"Tailscale={_network.DetectTailscaleIpv4() ?? "none"}, LAN={_network.DetectLocalLanIpv4() ?? "none"}");
+            sb.AppendLine($"ChildSession={_sessionManager.FindActiveChildSessionId()?.ToString() ?? "none"}, AudioMuted={_isSeat1AudioMuted}");
+            sb.AppendLine();
+            sb.AppendLine("## Port Table");
+            foreach (var e in WindowsPortManager.InspectPorts(_activePorts, _cachedPrimaryHostPort))
+                sb.AppendLine($"- {e.Protocol} {e.Port} [{e.Category}] {(e.IsBusy ? $"BUSY ({e.ProcessName} PID={e.Pid})" : "FREE")} — {e.Purpose}");
+            sb.AppendLine();
+            sb.AppendLine("## twinseat.log (tail)");
+            foreach (var line in _logger.GetRecentLines().TakeLast(25))
+                sb.AppendLine(line);
+            var sunTail = ReadSunshineLogTail(15);
+            if (!string.IsNullOrWhiteSpace(sunTail))
+            {
+                sb.AppendLine();
+                sb.AppendLine("## sunshine log (tail)");
+                sb.AppendLine(sunTail);
+            }
+            Clipboard.SetText(sb.ToString());
+            await SendToastAsync("ДИАГНОСТИКА СКОПИРОВАНА В БУФЕР ОБМЕНА");
+        }
+        catch (Exception ex)
+        {
+            await SendToastAsync($"ОШИБКА КОПИРОВАНИЯ: {ex.Message}");
+        }
+    }
+
     private void CopyMoonlightAddress()
     {
         var ip = _network.DetectTailscaleIpv4() ?? _network.DetectLocalLanIpv4() ?? "localhost";
@@ -1032,7 +1224,9 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                 // Keep TwinSeat's own in-process MsTscAx audio session muted on Seat 1 so Seat 2 sound
                 // plays ONLY in Moonlight (via Seat 2's isolated Remote Audio endpoint), never Seat 1 speakers.
                 if (childId.HasValue)
-                    ProcessAudioMuter.MuteCurrentProcessAudioSessions(mute: true);
+                    _isSeat1AudioMuted = ProcessAudioMuter.MuteCurrentProcessAudioSessions(mute: true) > 0;
+                else
+                    _isSeat1AudioMuted = false;
                 var sunshineDir = SunshineHostManager.ResolveSunshineDir(_config);
                 var detectedApolloExe = SunshineHostManager.DetectInstalledApolloExePath();
                 var activeBackendExe = SunshineHostManager.ResolveBackendExePath(_config);
@@ -1057,6 +1251,7 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                     IsChildSessionEnabled: _sessionManager.IsChildSessionsEnabled(),
                     ChildSessionId: childId,
                     IsSeat2Running: childId.HasValue,
+                    IsSeat1AudioMuted: _isSeat1AudioMuted,
                     IsSunshineInstalled: activeBackendExe is not null,
                     SunshinePath: sunshineDir,
                     BackendMode: _config.BackendMode,
@@ -1071,6 +1266,8 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
                     TailscaleIp: _network.DetectTailscaleIpv4(),
                     LocalLanIp: _network.DetectLocalLanIpv4(),
                     ActiveBasePort: _activePorts.HttpPort,
+                    LockPort: _config.LockPort,
+                    AutoOpenPinUi: _config.AutoOpenPinUi,
                     HttpsPort: _activePorts.HttpsPort,
                     WebUiPort: _activePorts.WebUiPort,
                     RtspPort: _activePorts.RtspPort,

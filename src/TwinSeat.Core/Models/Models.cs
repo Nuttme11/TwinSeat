@@ -8,6 +8,8 @@ public sealed record AppConfig
 {
     public int SchemaVersion { get; init; } = 2;
     public int BasePort { get; init; } = 48989;
+    public bool LockPort { get; init; } = false;
+    public bool AutoOpenPinUi { get; init; } = false;
     public int TargetFps { get; init; } = 60;
     public int TargetWidth { get; init; } = 1920;
     public int TargetHeight { get; init; } = 1080;
@@ -135,6 +137,42 @@ public sealed record ProfileRuntimeInfo(
     string ArgumentsPreview);
 
 /// <summary>
+/// Candidate port block displayed in the Port Picker modal.
+/// </summary>
+public sealed record PortCandidateInfo(
+    int BasePort,
+    int HttpsPort,
+    int WebUiPort,
+    int RtspPort,
+    bool IsAllFree,
+    int BusyCount,
+    bool IsCurrent,
+    bool OverlapsApollo);
+
+/// <summary>
+/// Detailed live status of a single TCP/UDP port for the Port Cleaner modal.
+/// </summary>
+public sealed record PortEntryStatus(
+    int Port,
+    string Protocol,
+    string Purpose,
+    string Category,
+    bool IsBusy,
+    int? Pid,
+    string? ProcessName,
+    bool IsSafeToKill,
+    bool IsProtected);
+
+/// <summary>
+/// Descriptor pairing a port number/protocol with a human-readable purpose description.
+/// </summary>
+public sealed record PortPurposeDescriptor(
+    int Port,
+    string Protocol,
+    string Purpose,
+    string Category);
+
+/// <summary>
 /// Snapshot of Seat 1 / Seat 2 runtime state pushed to the UI and tray.
 /// All hardware, network, audio, and port values are dynamically detected from the host machine.
 /// </summary>
@@ -149,6 +187,7 @@ public sealed record RuntimeStatusSnapshot(
     bool IsChildSessionEnabled,
     int? ChildSessionId,
     bool IsSeat2Running,
+    bool IsSeat1AudioMuted,
     bool IsSunshineInstalled,
     string SunshinePath,
     StreamingBackendMode BackendMode,
@@ -163,6 +202,8 @@ public sealed record RuntimeStatusSnapshot(
     string? TailscaleIp,
     string? LocalLanIp,
     int ActiveBasePort,
+    bool LockPort,
+    bool AutoOpenPinUi,
     int HttpsPort,
     int WebUiPort,
     int RtspPort,

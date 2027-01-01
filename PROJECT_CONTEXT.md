@@ -28,7 +28,7 @@
 - [x] Добавить GitHub Releases автообновление (`SHA-256` проверка + self-swap + `.github/workflows/release.yml`)
 - [x] Прогнать `dotnet test` (7/7 пройдено) и собрать single-file `TwinSeat.exe` (~49.7 МБ)
 - [x] Подключить GitHub-репозиторий (`https://github.com/Nuttme11/TwinSeat`), запушить `main` и тег `v0.1.0`
-- [x] Выпустить релиз `v0.3.8` (run `52805546012`): `NonBlockingRdpHostForm` (`WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED`, `MA_NOACTIVATE`, `HTTRANSPARENT`), `GrabFocusOnConnect = false`, `KeyboardHookMode = 0`, `EnableWindowsKey = 0`, явные `keyboard/mouse/controller = enabled` в `sunshine.conf`
+- [x] Выпустить релиз `v0.3.9` (run `52807286349`): убрано сползание порта в `InitializeAsync()` при живом Seat 2, авто-восстановление порта из `sunshine.conf`, открытие `PIN UI` по точному loopback IP (`127.0.0.1` / `[::1]`) вместо `localhost`, вывод ошибок `OpenUrl`
 - [ ] Прогнать smoke-чеклист на хост-ПК (Win 11 Pro + RTX 3070 + портативный Sunshine + Moonlight/Tailscale + тест античитов)
 
 ## Ключевые решения и правила
@@ -46,5 +46,5 @@
 
 ## Последний статус и следующий шаг
 - **Обновлено:** 2026-12-30
-- **Сделано:** Опубликован релиз `v0.3.8` (исправлен перехват ввода/фокуса `TwinSeat-ChildHost` и включён ввод в `sunshine.conf`), все 7/7 тестов пройдены.
-- **Следующий шаг:** Проверить `v0.3.8` на хост-ПК (убедиться, что ввод не блокируется ни на Seat 1, ни в Moonlight Seat 2; если используется Apollo — проверить права клиента в `PIN UI`).
+- **Сделано:** Опубликован релиз `v0.3.9` (исправлено сползание порта при запуске/обновлении, авто-восстановление из `sunshine.conf`, открытие точного IP `127.0.0.1` вместо `localhost`), все 7/7 тестов пройдены.
+- **Следующий шаг:** Проверить `v0.3.9` на хост-ПК (`PIN UI` + ввод на Seat 1 и в Moonlight Seat 2); если проблема сохранится — прислать хвост `sunshine.log` / `sunshine-seat2.log` / `twinseat.log`.

@@ -15,7 +15,7 @@ internal static class Program
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
             .Split('+')[0]
         ?? typeof(Program).Assembly.GetName().Version?.ToString(3)
-        ?? "0.3.9";
+        ?? "0.3.10";
 
     [STAThread]
     private static void Main(string[] args)
@@ -48,6 +48,8 @@ internal static class Program
         Application.ThreadException += (_, e) =>
         {
             logger.Error($"UI thread exception: {e.Exception}");
+            if (e.Exception is ObjectDisposedException or System.Runtime.InteropServices.COMException)
+                return; // harmless during Windows reboot / WebView2 teardown
             MessageBox.Show($"Ошибка в TwinSeat:\n{e.Exception.Message}\n\nЛог:\n{logger.LogFilePath}", "TwinSeat — Ошибка", MessageBoxButtons.OK, MessageBoxIcon.Error);
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>

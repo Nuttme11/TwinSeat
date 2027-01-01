@@ -99,17 +99,32 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
 
         _trayUpdateItem = new ToolStripMenuItem("Обновление доступно", null, async (_, _) => await ApplyUpdateAsync()) { Visible = false };
         _trayIcon = BuildTrayIcon();
-        _statusTimer.Tick += async (_, _) => await PushStatusAsync();
-        _updateTimer.Tick += async (_, _) => { if (_config.AutoCheckUpdates) await CheckForUpdatesAsync(notifyUser: false); };
+        _statusTimer.Tick += async (_, _) =>
+        {
+            try { if (!IsDisposed && !Disposing && !_allowExit) await PushStatusAsync(); }
+            catch (Exception ex) { _logger.Warn($"Status timer warning: {ex.Message}"); }
+        };
+        _updateTimer.Tick += async (_, _) =>
+        {
+            try { if (!IsDisposed && !Disposing && !_allowExit && _config.AutoCheckUpdates) await CheckForUpdatesAsync(notifyUser: false); }
+            catch (Exception ex) { _logger.Warn($"Update timer warning: {ex.Message}"); }
+        };
 
         StartShowWindowListener();
 
         Load += async (_, _) =>
         {
-            if (startMinimized)
-                HideToTray();
+            try
+            {
+                if (startMinimized)
+                    HideToTray();
 
-            await InitializeAsync();
+                await InitializeAsync();
+            }
+            catch (Exception ex)
+            {
+                _logger.Error($"Form load error: {ex}");
+            }
         };
 
         FormClosing += (_, e) =>
@@ -118,15 +133,30 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
             {
                 e.Cancel = true;
                 HideToTray();
+                return;
             }
+
+            // Windows reboot / shutdown / exit: tear down background timers, pipe & RDP cleanly
+            _allowExit = true;
+            try { _cts.Cancel(); } catch { }
+            try { _statusTimer.Stop(); } catch { }
+            try { _updateTimer.Stop(); } catch { }
+            try { _pipeServer.Dispose(); } catch { }
+            try { _sessionManager.Dispose(); } catch { }
+            try { _trayIcon.Visible = false; } catch { }
         };
 
         Resize += async (_, _) =>
         {
-            if (WindowState == FormWindowState.Minimized)
-                await SetUiPausedAsync(true);
-            else if (Visible)
-                await SetUiPausedAsync(false);
+            try
+            {
+                if (IsDisposed || Disposing || _allowExit) return;
+                if (WindowState == FormWindowState.Minimized)
+                    await SetUiPausedAsync(true);
+                else if (Visible)
+                    await SetUiPausedAsync(false);
+            }
+            catch { }
         };
     }
 
@@ -137,14 +167,21 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
         var token = _cts.Token;
         Task.Run(() =>
         {
-            while (!token.IsCancellationRequested)
+            try
             {
-                if (_showWindowEvent.WaitOne(500))
+                while (!token.IsCancellationRequested)
                 {
-                    if (!IsDisposed && IsHandleCreated)
-                        BeginInvoke(ShowFromTray);
+                    if (_showWindowEvent.WaitOne(500))
+                    {
+                        if (!IsDisposed && !Disposing && IsHandleCreated && !_allowExit)
+                        {
+                            try { BeginInvoke(ShowFromTray); } catch { }
+                        }
+                    }
                 }
             }
+            catch (ObjectDisposedException) { }
+            catch (Exception ex) { _logger.Warn($"ShowWindow listener stopped: {ex.Message}"); }
         }, token);
     }
 
@@ -1045,12 +1082,29 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
 
     private Task SendToUiAsync(string type, object? payload)
     {
-        if (IsDisposed || _webView.CoreWebView2 is null) return Task.CompletedTask;
+        if (IsDisposed || Disposing || _allowExit || _webView.IsDisposed || _webView.Disposing)
+            return Task.CompletedTask;
         try
         {
+            if (_webView.CoreWebView2 is null) return Task.CompletedTask;
             var json = JsonSerializer.Serialize(new { type, payload }, JsonOpts);
-            if (InvokeRequired) BeginInvoke(() => _webView.CoreWebView2?.PostWebMessageAsJson(json));
-            else _webView.CoreWebView2.PostWebMessageAsJson(json);
+            if (InvokeRequired)
+            {
+                if (!IsHandleCreated) return Task.CompletedTask;
+                BeginInvoke(() =>
+                {
+                    try
+                    {
+                        if (!IsDisposed && !Disposing && !_webView.IsDisposed && !_webView.Disposing)
+                            _webView.CoreWebView2?.PostWebMessageAsJson(json);
+                    }
+                    catch { }
+                });
+            }
+            else
+            {
+                _webView.CoreWebView2.PostWebMessageAsJson(json);
+            }
         }
         catch { }
         return Task.CompletedTask;
@@ -1058,34 +1112,53 @@ public sealed class MainForm : Form, WindowsSystemTools.INetworkProbe
 
     private async Task SetUiPausedAsync(bool paused)
     {
-        if (_webView.CoreWebView2 is null) return;
-        try { await _webView.CoreWebView2.ExecuteScriptAsync($"window.__twinseatPaused = {(paused ? "true" : "false")};"); } catch { }
+        if (IsDisposed || Disposing || _allowExit || _webView.IsDisposed || _webView.Disposing) return;
+        try
+        {
+            if (_webView.CoreWebView2 is null) return;
+            await _webView.CoreWebView2.ExecuteScriptAsync($"window.__twinseatPaused = {(paused ? "true" : "false")};");
+        }
+        catch { }
     }
 
-    private async void HideToTray() { Hide(); await SetUiPausedAsync(true); }
+    private async void HideToTray()
+    {
+        try
+        {
+            if (IsDisposed || Disposing) return;
+            Hide();
+            await SetUiPausedAsync(true);
+        }
+        catch { }
+    }
 
     private async void ShowFromTray()
     {
-        Show();
-        WindowState = FormWindowState.Normal;
-        BringToFront();
-        Activate();
-        await SetUiPausedAsync(false);
-        _ = PushStatusAsync();
+        try
+        {
+            if (IsDisposed || Disposing || _allowExit) return;
+            Show();
+            WindowState = FormWindowState.Normal;
+            BringToFront();
+            Activate();
+            await SetUiPausedAsync(false);
+            _ = PushStatusAsync();
+        }
+        catch { }
     }
 
     private async Task ExitAppAsync()
     {
         _allowExit = true;
-        _cts.Cancel();
-        _statusTimer.Stop();
-        _updateTimer.Stop();
-        _pipeServer.Dispose();
-        await _sunshine.StopAsync();
-        _showWindowEvent.Dispose();
-        _trayIcon.Visible = false;
-        _trayIcon.Dispose();
-        _http.Dispose();
+        try { _cts.Cancel(); } catch { }
+        try { _statusTimer.Stop(); } catch { }
+        try { _updateTimer.Stop(); } catch { }
+        try { _pipeServer.Dispose(); } catch { }
+        try { _sessionManager.Dispose(); } catch { }
+        try { await _sunshine.StopAsync(); } catch { }
+        try { _showWindowEvent.Dispose(); } catch { }
+        try { _trayIcon.Visible = false; _trayIcon.Dispose(); } catch { }
+        try { _http.Dispose(); } catch { }
         Application.Exit();
     }
 

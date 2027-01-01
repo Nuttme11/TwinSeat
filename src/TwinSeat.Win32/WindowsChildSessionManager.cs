@@ -234,6 +234,13 @@ public sealed partial class WindowsChildSessionManager : ISessionManager, IDispo
 
         _rdpUiThread = new Thread(() =>
         {
+            // Application.ThreadException is per-thread in WinForms — catch background RDP STA errors
+            // so Windows NEVER pops up the default "Необработанное исключение" dialog on reboot/disconnect!
+            Application.ThreadException += (_, exArgs) =>
+            {
+                log?.Invoke($"RDP STA thread warning (suppressed): {exArgs.Exception.Message}");
+            };
+
             try
             {
                 log?.Invoke("Создание скрытого click-through окна MsTscAx (ConnectToChildSession)...");
@@ -401,8 +408,24 @@ public sealed partial class WindowsChildSessionManager : ISessionManager, IDispo
     {
         try
         {
-            if (_rdpControl is not null) { try { _rdpControl.Disconnect(); } catch { } _rdpControl = null; }
-            if (_rdpHostForm is { IsDisposed: false }) { try { _rdpHostForm.BeginInvoke(() => _rdpHostForm.Close()); } catch { } _rdpHostForm = null; }
+            if (_rdpControl is not null)
+            {
+                try { _rdpControl.Disconnect(); } catch { }
+                _rdpControl = null;
+            }
+            var hostForm = _rdpHostForm;
+            _rdpHostForm = null;
+            if (hostForm is { IsDisposed: false, Disposing: false, IsHandleCreated: true })
+            {
+                try
+                {
+                    hostForm.BeginInvoke(() =>
+                    {
+                        try { if (!hostForm.IsDisposed) hostForm.Close(); } catch { }
+                    });
+                }
+                catch { }
+            }
             var id = FindActiveChildSessionId();
             if (id.HasValue) WTSLogoffSession(IntPtr.Zero, (uint)id.Value, false);
         }

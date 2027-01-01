@@ -18,7 +18,7 @@ namespace TwinSeat.Installer;
 /// </summary>
 public sealed class InstallerForm : Form
 {
-    private const string CurrentInstallerVersion = "0.3.9";
+    private const string CurrentInstallerVersion = "0.3.10";
     private readonly string _logPath;
     private readonly WebView2 _webView = new() { Dock = DockStyle.Fill };
     private readonly Label _loadingLabel = new()
